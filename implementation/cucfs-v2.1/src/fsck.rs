@@ -6,6 +6,7 @@ use std::fs::OpenOptions;
 use std::io;
 use std::path::Path;
 
+use bytemuck::Zeroable;
 use memmap2::{Mmap, MmapMut};
 
 use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
@@ -1129,20 +1130,14 @@ mod tests {
 
     #[test]
     fn active_rag_edges_require_both_endpoints_in_active_tree() {
-        let source = StalkRecordV2 {
-            stalk_id: 10,
-            ..unsafe { std::mem::zeroed() }
-        };
-        let quarantined_destination = StalkRecordV2 {
-            stalk_id: 20,
-            ..unsafe { std::mem::zeroed() }
-        };
-        let edge = RagEdgeV2 {
-            edge_id: 1,
-            src_stalk_id: 10,
-            dst_stalk_id: 20,
-            ..unsafe { std::mem::zeroed() }
-        };
+        let mut source = StalkRecordV2::zeroed();
+        source.stalk_id = 10;
+        let mut quarantined_destination = StalkRecordV2::zeroed();
+        quarantined_destination.stalk_id = 20;
+        let mut edge = RagEdgeV2::zeroed();
+        edge.edge_id = 1;
+        edge.src_stalk_id = 10;
+        edge.dst_stalk_id = 20;
         let mut active_records = HashMap::new();
         active_records.insert(source.stalk_id, &source);
 
