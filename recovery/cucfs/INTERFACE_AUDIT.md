@@ -88,3 +88,22 @@ A static scan found no Markdown code fences, transcript phrases, escaped identif
 ## 7. Conclusion
 
 The recovered v2.1 record now provides a substantial historical source set, but not a complete, verified filesystem implementation. The immediate blocker is ingestion; the larger blocker is the absence of an integrated, tested crate and validated disk-format/recovery behavior.
+
+## 8. Historical ingest recovery pass — v2.0
+
+A focused search of the preserved v2.0 transcript found a complete, separately fenced `src/ingest.rs` submission. It is now preserved as:
+
+- `recovery/cucfs/candidates/ingest-v2.rs.candidate`
+
+The recovered block is 859 source lines and includes `IngestOptions`, directory collection, and `ingest_into_volume`. It was extracted from the v2.0 archive without authoring missing code. The extraction removed the language label and mechanically reversed escaped Markdown punctuation. Provenance and extraction boundaries are recorded in the candidate file.
+
+This resolves the historical-source gap for **v2.0 only**. It does **not** resolve the v2.1 build blocker: the v2.0 module imports the v2.0 compression/layout API and contains no v2.1 policy integration. It must not be silently wired into the v2.1 `main.rs`.
+
+A coarse delimiter check found balanced braces, but static inspection also exposed at least one suspicious expression in the recovered text: `sum::()`. This is a source defect or transcript corruption requiring review; it has not been repaired. No Rust parser, compiler, Cargo build, or tests were run.
+
+The v2.1 ingest submissions remain incomplete:
+- the bootstrap-script ingest block is contaminated by transcript/continuation text;
+- the separate policy-aware submission ends mid-function;
+- neither is a complete v2.1 module.
+
+**Updated conclusion:** a complete v2.0 ingest candidate has been recovered, but v2.1 still lacks a complete policy-aware ingest module. Keep both versions distinct. Next, compare the v2.0 ingest API against the v2.0 layout/B+ tree/compression candidates, then continue searching for a complete v2.1 source block. If none exists, obtain explicit authorization before creating a new v2.1 implementation.
