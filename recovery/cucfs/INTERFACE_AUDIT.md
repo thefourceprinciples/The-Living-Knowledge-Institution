@@ -107,3 +107,16 @@ The v2.1 ingest submissions remain incomplete:
 - neither is a complete v2.1 module.
 
 **Updated conclusion:** a complete v2.0 ingest candidate has been recovered, but v2.1 still lacks a complete policy-aware ingest module. Keep both versions distinct. Next, compare the v2.0 ingest API against the v2.0 layout/B+ tree/compression candidates, then continue searching for a complete v2.1 source block. If none exists, obtain explicit authorization before creating a new v2.1 implementation.
+
+## 9. Final targeted v2.1 ingest search
+
+A second targeted pass over the complete preserved v2.1 transcript found two additional source submissions, but neither can be promoted as a complete, coherent module:
+
+1. **Policy-aware drop-in replacement:** the block beginning after “Replace `cucfs-v2/src/ingest.rs` with this complete file” contains 271 lines and ends inside `ingest_into_volume`, immediately before the per-file policy evaluation. It has no closing function/module structure.
+2. **Bootstrap-script continuation:** a later setup-script transcript starts an ingest here-document with imports, `IngestOptions`, and the beginning of `compute_rune_resonance`. The response is interrupted inside that function. A later response labeled as the remainder starts with `fn sign_rag_edge` and `collect_items`, then provides a further continuation through the ingest body. However, that continuation does not close the interrupted `compute_rune_resonance` at the interruption point; it starts a new function instead. The subsequent raw transcript text contains escaped shell/source lines and transcript formatting, and cannot be unambiguously joined into one exact source file without editorial reconstruction.
+
+The two submissions therefore corroborate much of the intended v2.1 ingest design (multi-page B+ tree integration, directory traversal, policy resolution/evaluation, quarantine, and RAG edge rebuilding), but they do not provide an unambiguous, complete source file with verifiable boundaries. We must not stitch them together by guessing where omitted or duplicated sections belong.
+
+**Final recovery finding:** no complete, internally consistent v2.1 policy-aware `ingest.rs` was recovered from the preserved v2.1 transcript. The existing fragments remain preserved unchanged. The complete v2.0 ingest candidate remains a separate version and is not a substitute.
+
+**Next decision:** either (a) authorize a new v2.1 ingest implementation, explicitly marked as newly authored and based on documented v2.1 interfaces/requirements, or (b) keep v2.1 historical recovery incomplete and defer implementation. No new v2.1 source has been authored in this recovery pass.
