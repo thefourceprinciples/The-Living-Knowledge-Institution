@@ -418,7 +418,7 @@ fn verify_rag_edge(edge: &RagEdgeV2) -> io::Result<()> {
     }
     let bytes = bytemuck::bytes_of(edge);
     let digest = blake3::hash(&bytes[..0x30]);
-    if edge.edge_blake3_128 != digest.as_bytes()[..16] {
+    if &edge.edge_blake3_128[..] != &digest.as_bytes()[..16] {
         return Err(invalid_data("Existing RAG edge failed its BLAKE3 check"));
     }
     Ok(())
@@ -579,8 +579,9 @@ fn stage_and_commit(target: &Path, image: &[u8], original_permissions: fs::Permi
     let mut file = temporary_file.expect("temporary file is paired with its path");
 
     let result = (|| {
-        file.set_permissions(original_permissions)?;
         file.write_all(image)?;
+        file.sync_all()?;
+        file.set_permissions(original_permissions)?;
         file.sync_all()?;
         drop(file);
         fs::rename(&path, target)?;
