@@ -10,15 +10,9 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      refresh_lockfile:
-        description: "Re-resolve dependencies and update Cargo.lock on this branch"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   rust-policy-check:
@@ -53,50 +47,7 @@ jobs:
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/main.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
 
-      - name: Prepare dependency lockfile
-        env:
-          REFRESH_LOCKFILE: ${{ inputs.refresh_lockfile || 'false' }}
-        run: |
-          cd "$RUNNER_TEMP/cucfs-source"
-          if [ ! -f implementation/cucfs-v2.1/Cargo.lock ] || [ "$REFRESH_LOCKFILE" = "true" ]; then
-            cargo generate-lockfile --manifest-path implementation/cucfs-v2.1/Cargo.toml
-          fi
-
       - name: Build and test complete CUCFS v2.1 crate
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           cargo test --locked --manifest-path implementation/cucfs-v2.1/Cargo.toml
-
-      - name: Commit generated Cargo.lock to the source branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          cd "$RUNNER_TEMP/cucfs-source"
-          LOCK_PATH="implementation/cucfs-v2.1/Cargo.lock"
-          API_URL="https://api.github.com/repos/$REPOSITORY/contents/$LOCK_PATH"
-          RESPONSE=$(curl --silent --show-error -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "$API_URL?ref=$BRANCH" || true)
-          EXISTING_SHA=$(printf '%s' "$RESPONSE" | jq -r '.sha // empty')
-          if [ -n "$EXISTING_SHA" ]; then
-            printf '%s' "$RESPONSE" | jq -r '.content // empty' | base64 --decode > "$RUNNER_TEMP/existing-Cargo.lock"
-            if cmp -s "$LOCK_PATH" "$RUNNER_TEMP/existing-Cargo.lock"; then
-              echo "Cargo.lock is already current."
-              exit 0
-            fi
-          fi
-          CONTENT=$(base64 --wrap=0 "$LOCK_PATH")
-          if [ -n "$EXISTING_SHA" ]; then
-            PAYLOAD=$(jq -n --arg message "Update CUCFS v2.1 Cargo.lock" --arg content "$CONTENT" --arg branch "$BRANCH" --arg sha "$EXISTING_SHA" '{message:$message,content:$content,branch:$branch,sha:$sha}')
-          else
-            PAYLOAD=$(jq -n --arg message "Add CUCFS v2.1 Cargo.lock" --arg content "$CONTENT" --arg branch "$BRANCH" '{message:$message,content:$content,branch:$branch}')
-          fi
-          curl --fail --silent --show-error -X PUT -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" "$API_URL" --data "$PAYLOAD"
-
-      - name: Upload generated Cargo.lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: cucfs-v2-1-cargo-lock
-          path: ${{ runner.temp }}/cucfs-source/implementation/cucfs-v2.1/Cargo.lock
-          if-no-files-found: error
-          retention-days: 7
