@@ -1,0 +1,743 @@
+use std::fs;
+
+use std::path::Path;
+
+use std::process::Command;
+
+use crate::compression::is\_precompressed\_magic;
+
+pub const POLICY\_FILENAME: &str = ".cucfs\_policy.json";
+
+#[derive(Clone, Debug)]
+
+pub struct DomainPolicy {
+
+pub policy\_name: String,
+
+pub evaluator: String,
+
+pub drift\_gate\_max: f32,
+
+pub required\_keys: Vec,
+
+pub min\_bytes: usize,
+
+pub auto\_lock\_on\_pass: bool,
+
+pub linter\_cmd: Option,
+
+}
+
+impl DomainPolicy {
+
+pub fn with\_default\_drift(default\_drift\_max: f32) -> Self {
+
+Self {
+
+policy\_name: "default-universal".to\_string(),
+
+evaluator: "auto".to\_string(),
+
+drift\_gate\_max: default\_drift\_max,
+
+required\_keys: Vec::new(),
+
+min\_bytes: 1,
+
+auto\_lock\_on\_pass: false,
+
+linter\_cmd: None,
+
+}
+
+}
+
+pub fn from\_json\_str(raw: &str, fallback\_drift: f32) -> Self {
+
+let mut pol = Self::with\_default\_drift(fallback\_drift);
+
+if let Some(v) = extract\_json\_string(raw, "policy\_id") {
+
+pol.policy\_name = v;
+
+}
+
+if let Some(v) = extract\_json\_string(raw, "evaluator") {
+
+pol.evaluator = v;
+
+}
+
+if let Some(v) = extract\_json\_f32(raw, "drift\_gate\_max") {
+
+pol.drift\_gate\_max = v;
+
+}
+
+if let Some(v) = extract\_json\_usize(raw, "min\_bytes") {
+
+pol.min\_bytes = v;
+
+}
+
+if let Some(v) = extract\_json\_bool(raw, "auto\_lock\_on\_pass") {
+
+pol.auto\_lock\_on\_pass = v;
+
+}
+
+if let Some(v) = extract\_json\_string(raw, "linter\_cmd") {
+
+if !v.is\_empty() {
+
+pol.linter\_cmd = Some(v);
+
+}
+
+}
+
+if let Some(keys) = extract\_json\_string\_array(raw, "required\_json\_keys") {
+
+pol.required\_keys = keys;
+
+}
+
+pol
+
+}
+
+}
+
+pub fn resolve\_policy\_for\_path(
+
+file\_path: &Path,
+
+root\_bound: &Path,
+
+volume\_drift\_max: f32,
+
+) -> DomainPolicy {
+
+let mut cursor = if file\_path.is\_dir() {
+
+Some(file\_path)
+
+} else {
+
+file\_path.parent()
+
+};
+
+while let Some(dir) = cursor {
+
+let candidate = dir.join(POLICY\_FILENAME);
+
+if candidate.is\_file() {
+
+if let Ok(content) = fs::read\_to\_string(&candidate) {
+
+return DomainPolicy::from\_json\_str(&content, volume\_drift\_max);
+
+}
+
+}
+
+if dir == root\_bound {
+
+break;
+
+}
+
+cursor = dir.parent();
+
+}
+
+DomainPolicy::with\_default\_drift(volume\_drift\_max)
+
+}
+
+#[derive(Clone, Debug)]
+
+pub struct EvaluationOutcome {
+
+pub scores: (f32, f32, f32, f32),
+
+pub drift\_d: f32,
+
+pub runes: [i8; 32],
+
+pub payload\_blake3: [u8; 32],
+
+pub diagnostic: String,
+
+}
+
+pub trait CoherenceEvaluator {
+
+fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome;
+
+}
+
+pub struct JsonStructureEvaluator;
+
+impl CoherenceEvaluator for JsonStructureEvaluator {
+
+fn evaluate(&self, *uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {*
+
+*let digest = *blake3::hash(payload).as\_bytes();*
+
+*let text = match std::str::from\_utf8(payload) {*
+
+*Ok(t) => t.trim(),*
+
+*Err(*) => {
+
+return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON");
+
+}
+
+};
+
+let valid\_enclosure = (text.starts\_with('{') && text.ends\_with('}'))
+
+|| (text.starts\_with('[') && text.ends\_with(']'));
+
+let balanced = check\_balanced\_delimiters(text);
+
+if !valid\_enclosure || !balanced || text.len() < policy.min\_bytes {
+
+return build\_outcome(
+
+(0.65, 0.55, 1.0, 0.85),
+
+0.310,
+
+digest,
+
+"Malformed JSON enclosure or unbalanced braces",
+
+);
+
+}
+
+let mut missing\_keys = Vec::new();
+
+for key in &policy.required\_keys {
+
+let needle = format!(""{}"", key);
+
+if !text.contains(&needle) {
+
+missing\_keys.push(key.as\_str());
+
+}
+
+}
+
+if !missing\_keys.is\_empty() {
+
+let penalty = (missing\_keys.len() as f32) * 0.15;
+
+let score\_x = (1.0 - penalty).max(0.40);
+
+let drift = (0.18 + penalty * 0.5).min(1.0);
+
+return build\_outcome(
+
+(0.95, 0.90, 1.0, score\_x),
+
+drift,
+
+digest,
+
+&format!("Missing required JSON keys: {:?}", missing\_keys),
+
+);
+
+}
+
+build\_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
+
+}
+
+}
+
+pub struct MediaAssetEvaluator;
+
+impl CoherenceEvaluator for MediaAssetEvaluator {
+
+fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+
+let digest = *blake3::hash(payload).as\_bytes();
+
+if payload.len() < policy.min\_bytes.max(16) {
+
+return build\_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
+
+}
+
+let lower = uri.to\_ascii\_lowercase();
+
+let header\_ok = is\_precompressed\_magic(payload)
+
+|| payload.starts\_with(b"DDS ")
+
+|| payload.starts\_with(b"RIFF")
+
+|| payload.starts\_with(b"OggS")
+
+|| lower.ends\_with(".pak")
+
+|| lower.ends\_with(".nca");
+
+if !header\_ok {
+
+return build\_outcome(
+
+(0.60, 0.70, 1.0, 0.80),
+
+0.280,
+
+digest,
+
+"Unrecognized or corrupted media magic signature",
+
+);
+
+}
+
+let tail = &payload[payload.len().saturating\_sub(64)..];
+
+if tail.iter().all(|&b| b == 0) && payload.len() > 4096 {
+
+return build\_outcome(
+
+(0.75, 0.72, 1.0, 0.85),
+
+0.210,
+
+digest,
+
+"Suspected incomplete render (all-zero trailing block)",
+
+);
+
+}
+
+build\_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
+
+}
+
+}
+
+pub struct CsvTabularEvaluator;
+
+impl CoherenceEvaluator for CsvTabularEvaluator {
+
+fn evaluate(&self, \_uri: &str, payload: &[u8], *policy: &DomainPolicy) -> EvaluationOutcome {*
+
+*let digest = *blake3::hash(payload).as\_bytes();*
+
+*let text = match std::str::from\_utf8(payload) {*
+
+*Ok(t) => t,*
+
+*Err(*) => return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
+
+};
+
+let mut lines = text.lines().filter(|l| !l.trim().is\_empty());
+
+let header = match lines.next() {
+
+Some(h) => h,
+
+None => return build\_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
+
+};
+
+let expected\_cols = header.split(',').count();
+
+if expected\_cols < 2 {
+
+return build\_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
+
+}
+
+let mut bad\_rows = 0usize;
+
+let mut total\_rows = 0usize;
+
+for row in lines {
+
+total\_rows += 1;
+
+if row.split(',').count() != expected\_cols {
+
+bad\_rows += 1;
+
+}
+
+}
+
+if bad\_rows > 0 {
+
+let err\_ratio = (bad\_rows as f32) / (total\_rows.max(1) as f32);
+
+let drift = (0.16 + err\_ratio * 0.5).min(1.0);
+
+return build\_outcome(
+
+(0.80, 0.70, 1.0, 0.75),
+
+drift,
+
+digest,
+
+&format!("CSV column mismatch in {}/{} rows", bad\_rows, total\_rows),
+
+);
+
+}
+
+build\_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
+
+}
+
+}
+
+pub struct CodeSyntaxEvaluator;
+
+impl CoherenceEvaluator for CodeSyntaxEvaluator {
+
+fn evaluate(&self, \_uri: &str, payload: &[u8], *policy: &DomainPolicy) -> EvaluationOutcome {*
+
+*let digest = *blake3::hash(payload).as\_bytes();*
+
+*let text = match std::str::from\_utf8(payload) {*
+
+*Ok(t) => t,*
+
+*Err(*) => return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source"),
+
+};
+
+if text.contains("<<<<<<< ") || text.contains("=======\n") || text.contains(">>>>>>> ") {
+
+return build\_outcome(
+
+(0.50, 0.60, 1.0, 0.50),
+
+0.480,
+
+digest,
+
+"Unresolved Git merge conflict markers detected",
+
+);
+
+}
+
+if !check\_balanced\_delimiters(text) {
+
+return build\_outcome(
+
+(0.85, 0.75, 1.0, 0.75),
+
+0.195,
+
+digest,
+
+"Unbalanced braces/parentheses in code file",
+
+);
+
+}
+
+build\_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
+
+}
+
+}
+
+pub fn evaluate\_with\_policy(uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+
+let lower = uri.to\_ascii\_lowercase();
+
+let mode = if policy.evaluator == "auto" {
+
+if lower.ends\_with(".json") {
+
+"json\_schema"
+
+} else if lower.ends\_with(".csv") {
+
+"csv\_tabular"
+
+} else if lower.ends\_with(".rs") || lower.ends\_with(".py") || lower.ends\_with(".js") || lower.ends\_with(".ts") {
+
+"code\_syntax"
+
+} else if lower.ends\_with(".mp4") || lower.ends\_with(".mkv") || lower.ends\_with(".png") || lower.ends\_with(".pak") || lower.ends\_with(".dds") {
+
+"media\_header"
+
+} else {
+
+"generic"
+
+}
+
+} else {
+
+policy.evaluator.as\_str()
+
+};
+
+let mut outcome = match mode {
+
+"json\_schema" => JsonStructureEvaluator.evaluate(uri, payload, policy),
+
+"media\_header" => MediaAssetEvaluator.evaluate(uri, payload, policy),
+
+"csv\_tabular" => CsvTabularEvaluator.evaluate(uri, payload, policy),
+
+"code\_syntax" => CodeSyntaxEvaluator.evaluate(uri, payload, policy),
+
+\_ => {
+
+let digest = *blake3::hash(payload).as\_bytes();
+
+let utf8\_ok = std::str::from\_utf8(payload).is\_ok();
+
+let o = if utf8\_ok { 1.0 } else { 0.85 };
+
+build\_outcome((o, 0.96, 1.0, 0.95), 1.0 - (o * 0.96), digest, "Generic coherence check")
+
+}
+
+};
+
+if let Some(cmd\_str) = &policy.linter\_cmd {
+
+if let Ok(status) = Command::new("sh").arg("-c").arg(cmd\_str).status() {
+
+if !status.success() {
+
+outcome.scores.3 = 0.50;
+
+outcome.drift\_d = 0.350;
+
+outcome.diagnostic = format!("External linter '{}' failed", cmd\_str);
+
+}
+
+}
+
+}
+
+outcome
+
+}
+
+fn check\_balanced\_delimiters(text: &str) -> bool {
+
+let mut stack = Vec::new();
+
+let mut in\_string = false;
+
+let mut escape = false;
+
+for ch in text.chars() {
+
+if in\_string {
+
+if escape {
+
+escape = false;
+
+} else if ch == '\' {
+
+escape = true;
+
+} else if ch == '"' {
+
+in\_string = false;
+
+}
+
+continue;
+
+}
+
+match ch {
+
+'"' => in\_string = true,
+
+'{' | '[' | '(' => stack.push(ch),
+
+'}' => if stack.pop() != Some('{') { return false; },
+
+']' => if stack.pop() != Some('[') { return false; },
+
+')' => if stack.pop() != Some('(') { return false; },
+
+\_ => {}
+
+}
+
+}
+
+stack.is\_empty() && !in\_string
+
+}
+
+fn build\_outcome(
+
+scores: (f32, f32, f32, f32),
+
+drift\_d: f32,
+
+digest: [u8; 32],
+
+msg: &str,
+
+) -> EvaluationOutcome {
+
+let d\_rounded = (drift\_d * 10000.0).round() / 10000.0;
+
+let mut runes = [0i8; 32];
+
+for i in 0..32 {
+
+if d\_rounded > 0.150 && i < 6 {
+
+runes[i] = -1;
+
+} else if digest[i] % 5 == 0 {
+
+runes[i] = 0;
+
+} else {
+
+runes[i] = 1;
+
+}
+
+}
+
+EvaluationOutcome {
+
+scores,
+
+drift\_d: d\_rounded,
+
+runes,
+
+payload\_blake3: digest,
+
+diagnostic: msg.to\_string(),
+
+}
+
+}
+
+fn find\_key\_value\_slice<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+
+let pattern = format!(""{}"", key);
+
+let idx = json.find(&pattern)?;
+
+let after\_key = &json[idx + pattern.len()..];
+
+let colon\_idx = after\_key.find(':')?;
+
+Some(after\_key[colon\_idx + 1..].trim\_start())
+
+}
+
+fn extract\_json\_string(json: &str, key: &str) -> Option {
+
+let val = find\_key\_value\_slice(json, key)?;
+
+let inner = val.strip\_prefix('"')?;
+
+let end\_quote = inner.find('"')?;
+
+Some(inner[..end\_quote].to\_string())
+
+}
+
+fn extract\_json\_f32(json: &str, key: &str) -> Option {
+
+let val = find\_key\_value\_slice(json, key)?;
+
+let num\_str: String = val
+
+.chars()
+
+.take\_while(|c| c.is\_ascii\_digit() || *c == '.' || *c == '-')
+
+.collect();
+
+num\_str.parse::().ok()
+
+}
+
+fn extract\_json\_usize(json: &str, key: &str) -> Option {
+
+let val = find\_key\_value\_slice(json, key)?;
+
+let num\_str: String = val.chars().take\_while(|c| c.is\_ascii\_digit()).collect();
+
+num\_str.parse::().ok()
+
+}
+
+fn extract\_json\_bool(json: &str, key: &str) -> Option {
+
+let val = find\_key\_value\_slice(json, key)?;
+
+if val.starts\_with("true") {
+
+Some(true)
+
+} else if val.starts\_with("false") {
+
+Some(false)
+
+} else {
+
+None
+
+}
+
+}
+
+fn extract\_json\_string\_array(json: &str, key: &str) -> Option<Vec> {
+
+let val = find\_key\_value\_slice(json, key)?;
+
+let arr\_inner = val.strip\_prefix('[')?;
+
+let end\_bracket = arr\_inner.find(']')?;
+
+let body = &arr\_inner[..end\_bracket];
+
+let mut out = Vec::new();
+
+for part in body.split(',') {
+
+let trimmed = part.trim();
+
+if let Some(s) = trimmed.strip\_prefix('"').and\_then(|x| x.strip\_suffix('"')) {
+
+out.push(s.to\_string());
+
+}
+
+}
+
+Some(out)
+
+}
