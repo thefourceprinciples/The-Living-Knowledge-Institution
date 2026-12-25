@@ -8,6 +8,7 @@ publish = false
 blake3 = "1.5"
 bytemuck = { version = "1.15", features = ["derive", "min_const_generics"] }
 lz4_flex = "0.11"
+memmap2 = "0.9"
 serde_json = "1.0"
 uuid = { version = "1.8", features = ["v4"] }
 zstd = "0.13"
