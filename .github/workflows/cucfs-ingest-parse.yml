@@ -51,3 +51,16 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           cargo test --manifest-path implementation/cucfs-v2.1/Cargo.toml
+
+      - name: Generate dependency lockfile
+        run: |
+          cd "$RUNNER_TEMP/cucfs-source"
+          cargo generate-lockfile --manifest-path implementation/cucfs-v2.1/Cargo.toml
+
+      - name: Upload generated Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucfs-v2-1-cargo-lock
+          path: ${{ runner.temp }}/cucfs-source/implementation/cucfs-v2.1/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
