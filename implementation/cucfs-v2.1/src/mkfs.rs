@@ -211,7 +211,7 @@ pub fn format_volume(opts: &MkfsOptions<'_>) -> io::Result<()> {
 
     let nonce = Uuid::new_v4().simple().to_string();
     let temp_path = parent.join(format!(".{}.{}.cucfs-tmp", file_name.to_string_lossy(), nonce));
-    let result = (|| {
+    let result: io::Result<()> = (|| {
         let mut file = OpenOptions::new().read(true).write(true).create_new(true).open(&temp_path)?;
         file.set_len(total_bytes)?;
 
