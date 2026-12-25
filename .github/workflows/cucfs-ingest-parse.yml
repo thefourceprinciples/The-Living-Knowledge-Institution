@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cucfs/v2-1-policy-module
+      - cucfs/v2-1-volume-operations
   pull_request:
     branches:
       - main
