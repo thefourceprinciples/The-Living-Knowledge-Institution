@@ -11,7 +11,7 @@ use memmap2::{Mmap, MmapMut};
 use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
 use crate::compression::decompress_slab;
 use crate::layout::{
-    StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR,
+    RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR,
     EDGE_HARMONIC_LOCK, FLAG_QUARANTINE_ALERT, MAGIC_V2, STALK_ACTIVE,
     STALK_APERTURE_STAGED, STALK_DIRECTORY, STALK_INVARIANT_LOCKED, STALK_QUARANTINED,
 };
@@ -401,6 +401,17 @@ fn audit_extent_overlaps(records: &[&StalkRecordV2], report: &mut Report) {
     }
 }
 
+
+fn active_edge_endpoints<'a>(
+    edge: &RagEdgeV2,
+    active_records: &HashMap<u64, &'a StalkRecordV2>,
+) -> Option<(&'a StalkRecordV2, &'a StalkRecordV2)> {
+    Some((
+        *active_records.get(&edge.src_stalk_id)?,
+        *active_records.get(&edge.dst_stalk_id)?,
+    ))
+}
+
 fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
     let choice = choose_superblock(image)?;
     let sb = choice.selected;
@@ -431,11 +442,13 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
     audit_extent_overlaps(&all_records, &mut report);
 
     let mut stalk_index = HashMap::new();
+    let mut active_stalk_index = HashMap::new();
     for record in &active {
         report.active_records += 1;
         if stalk_index.insert(record.stalk_id, record).is_some() {
             report.errors.push(format!("Duplicate stalk ID {} across active records", record.stalk_id));
         }
+        active_stalk_index.insert(record.stalk_id, record);
         audit_stalk(image, total_blocks, &sb, record, false, &tree_pages, &mut report);
     }
     for record in &quarantine {
@@ -476,8 +489,8 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
         let pair = (edge.src_stalk_id.min(edge.dst_stalk_id), edge.src_stalk_id.max(edge.dst_stalk_id));
         valid &= seen_pairs.insert(pair);
 
-        match (stalk_index.get(&edge.src_stalk_id), stalk_index.get(&edge.dst_stalk_id)) {
-            (Some(source), Some(destination)) => {
+        match active_edge_endpoints(edge, &active_stalk_index) {
+            Some((source, destination)) => {
                 let (rho, shared) = rune_resonance(&source.rune_stalk_32, &destination.rune_stalk_32);
                 valid &= (rho - edge.resonance_weight).abs() <= 1e-3;
                 valid &= shared == edge.shared_runes;
@@ -1112,5 +1125,31 @@ mod tests {
         std::fs::remove_file(target).unwrap();
     }
 
+
+
+    #[test]
+    fn active_rag_edges_require_both_endpoints_in_active_tree() {
+        let source = StalkRecordV2 {
+            stalk_id: 10,
+            ..unsafe { std::mem::zeroed() }
+        };
+        let quarantined_destination = StalkRecordV2 {
+            stalk_id: 20,
+            ..unsafe { std::mem::zeroed() }
+        };
+        let edge = RagEdgeV2 {
+            edge_id: 1,
+            src_stalk_id: 10,
+            dst_stalk_id: 20,
+            ..unsafe { std::mem::zeroed() }
+        };
+        let mut active_records = HashMap::new();
+        active_records.insert(source.stalk_id, &source);
+
+        // The destination exists in the quarantine tree, but is deliberately
+        // absent from the active-only endpoint index.
+        let _quarantine_record = quarantined_destination;
+        assert!(active_edge_endpoints(&edge, &active_records).is_none());
+    }
 
 }
