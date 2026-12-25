@@ -405,6 +405,25 @@ fn sign_rag_edge(edge: &mut RagEdgeV2) {
     edge.edge_blake3_128.copy_from_slice(&digest.as_bytes()[..16]);
 }
 
+fn verify_rag_edge(edge: &RagEdgeV2) -> io::Result<()> {
+    if edge.edge_id == 0 || edge.src_stalk_id == 0 || edge.dst_stalk_id == 0 {
+        return Err(invalid_data("Existing RAG edge contains a reserved zero identifier"));
+    }
+    if !edge.resonance_weight.is_finite()
+        || !(-1.0..=1.0).contains(&edge.resonance_weight)
+        || !edge.phase_delta.is_finite()
+        || edge.phase_delta < 0.0
+    {
+        return Err(invalid_data("Existing RAG edge contains invalid numeric fields"));
+    }
+    let bytes = bytemuck::bytes_of(edge);
+    let digest = blake3::hash(&bytes[..0x30]);
+    if edge.edge_blake3_128 != digest.as_bytes()[..16] {
+        return Err(invalid_data("Existing RAG edge failed its BLAKE3 check"));
+    }
+    Ok(())
+}
+
 fn make_directory_record(stalk_id: u64, uri: &str, now_ns: u64) -> io::Result<StalkRecordV2> {
     let mut name = [0u8; 56];
     name[..uri.len()].copy_from_slice(uri.as_bytes());
@@ -447,6 +466,20 @@ fn verify_existing_record(record: &StalkRecordV2, total_blocks: u64) -> io::Resu
     }
     if record.stalk_id == 0 {
         return Err(invalid_data("Existing stalk has reserved ID zero"));
+    }
+    let scores = [
+        record.score_o,
+        record.score_e,
+        record.score_h,
+        record.score_x,
+        record.score_c,
+        record.drift_d,
+    ];
+    if !scores.iter().all(|value| value.is_finite())
+        || scores[..5].iter().any(|value| !(0.0..=1.0).contains(value))
+        || !(0.0..=1.0).contains(&record.drift_d)
+    {
+        return Err(invalid_data("Existing stalk contains invalid or non-finite scores"));
     }
     if (record.stalk_flags & STALK_DIRECTORY) != 0 {
         if record.byte_length != 0 || record.primary_extent.block_count != 0 {
@@ -570,6 +603,15 @@ pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
     if items.is_empty() {
         return Ok(());
     }
+    let canonical_source = fs::canonicalize(opts.source)?;
+    let policy_root = if canonical_source.is_dir() {
+        canonical_source.clone()
+    } else {
+        canonical_source
+            .parent()
+            .ok_or_else(|| invalid_input("Source file has no parent directory"))?
+            .to_path_buf()
+    };
 
     let target_meta = fs::symlink_metadata(opts.target)?;
     if target_meta.file_type().is_symlink() || !target_meta.is_file() {
@@ -593,6 +635,14 @@ pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
     File::open(&target)?.read_exact(image_bytes)?;
 
     let mut superblock = choose_superblock(image_bytes, total_blocks)?;
+    if !superblock.drift_gate_max.is_finite()
+        || !(0.0..=1.0).contains(&superblock.drift_gate_max)
+        || !superblock.k_compat.is_finite()
+        || !superblock.lambda_cost.is_finite()
+        || !superblock.global_coherence.is_finite()
+    {
+        return Err(invalid_data("Superblock contains invalid numeric policy or coherence fields"));
+    }
     let previous_superblock_digest = superblock.superblock_blake3;
 
     for root in [
@@ -614,6 +664,9 @@ pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
     let (existing_edges, old_rag_pages) =
         read_all_rag_edges_from_btree(image_bytes, superblock.rag_index_root, total_blocks)
             .map_err(invalid_data)?;
+    for edge in &existing_edges {
+        verify_rag_edge(edge)?;
+    }
 
     let mut high_water = superblock.free_space_root.max(FIRST_ALLOCATABLE_BLOCK);
     let mut active_by_uri = HashMap::<String, StalkRecordV2>::new();
@@ -682,8 +735,7 @@ pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
         let local_path = item
             .local_path
             .ok_or_else(|| invalid_data("File ingestion item is missing its source path"))?;
-        let source_root = fs::canonicalize(opts.source)?;
-        if !local_path.starts_with(&source_root) && source_root.is_dir() {
+        if canonical_source.is_dir() && !local_path.starts_with(&canonical_source) {
             return Err(invalid_input("File path escaped source root"));
         }
         let payload_len = fs::metadata(&local_path)?.len();
@@ -707,10 +759,20 @@ pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
         let policy = if is_policy_file {
             DomainPolicy::with_default_drift(superblock.drift_gate_max)
         } else {
-            let root = fs::canonicalize(opts.source)?;
-            read_policy_value(&local_path, &root, superblock.drift_gate_max)?
+            read_policy_value(&local_path, &policy_root, superblock.drift_gate_max)?
         };
+        if !policy.drift_gate_max.is_finite()
+            || !(0.0..=1.0).contains(&policy.drift_gate_max)
+        {
+            return Err(invalid_data(format!("Policy has an invalid drift threshold for {}", uri)));
+        }
         let outcome = evaluate_with_policy(&uri, &payload, &policy);
+        if outcome.payload_blake3 != *blake3::hash(&payload).as_bytes() {
+            return Err(invalid_data(format!("Evaluator digest mismatch for {}", uri)));
+        }
+        if outcome.runes.iter().any(|rune| !(-1..=1).contains(rune)) {
+            return Err(invalid_data(format!("Evaluator returned an invalid rune value for {}", uri)));
+        }
         let (score_o, score_e, score_h, score_x) = outcome.scores;
         let score_c = score_o * score_e * score_h * score_x;
         if ![score_o, score_e, score_h, score_x, score_c, outcome.drift_d].iter().all(|value| value.is_finite()) {
