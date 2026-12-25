@@ -4,19 +4,19 @@ use std::io::{self, Seek, SeekFrom, Write};
 
 use std::path::Path;
 
-use std::time::{SystemTime, UNIX\_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use bytemuck::Zeroable;
 
 use uuid::Uuid;
 
-use crate::btree::{pack\_rag\_leaf\_page, pack\_stalk\_leaf\_page};
+use crate::btree::{pack_rag_leaf_page, pack_stalk_leaf_page};
 
 use crate::layout::{
 
-ExtentRun, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, CODEC\_NONE, FLAG\_COHERENT\_CLEAN,
+ExtentRun, StalkRecordV2, SuperblockV2, BLOCK_SIZE, CODEC_NONE, FLAG_COHERENT_CLEAN,
 
-MAGIC\_V2, STALK\_ACTIVE, STALK\_INVARIANT\_LOCKED,
+MAGIC_V2, STALK_ACTIVE, STALK_INVARIANT_LOCKED,
 
 };
 
@@ -24,23 +24,23 @@ pub struct MkfsOptions<'a> {
 
 pub target: &'a Path,
 
-pub size\_bytes: Option,
+pub size_bytes: Option,
 
 pub label: &'a str,
 
-pub drift\_gate\_max: f32,
+pub drift_gate_max: f32,
 
-pub aperture\_c\_open: f32,
+pub aperture_c_open: f32,
 
-pub aperture\_c\_hold: f32,
+pub aperture_c_hold: f32,
 
-pub k\_compat: f32,
+pub k_compat: f32,
 
-pub lambda\_cost: f32,
+pub lambda_cost: f32,
 
 }
 
-pub fn format\_volume(opts: &MkfsOptions<'\_>) -> io::Result<()> {
+pub fn format_volume(opts: &MkfsOptions<'_>) -> io::Result<()> {
 
 let mut file: File = if opts.target.exists() {
 
@@ -48,7 +48,7 @@ OpenOptions::new().read(true).write(true).open(opts.target)?
 
 } else {
 
-let sz = opts.size\_bytes.ok\_or\_else(|| {
+let sz = opts.size_bytes.ok_or_else(|| {
 
 io::Error::new(io::ErrorKind::InvalidInput, "Specify size (e.g., 64M or 1G)")
 
@@ -66,19 +66,19 @@ let f = OpenOptions::new()
 
 .open(opts.target)?;
 
-f.set\_len(sz)?;
+f.set_len(sz)?;
 
 f
 
 };
 
-let total\_bytes = match opts.size\_bytes {
+let total_bytes = match opts.size_bytes {
 
 Some(sz) => {
 
-if file.metadata()?.is\_file() {
+if file.metadata()?.is_file() {
 
-file.set\_len(sz)?;
+file.set_len(sz)?;
 
 }
 
@@ -90,217 +90,217 @@ None => file.seek(SeekFrom::End(0))?,
 
 };
 
-let total\_blocks = total\_bytes / (BLOCK\_SIZE as u64);
+let total_blocks = total_bytes / (BLOCK_SIZE as u64);
 
-if total\_blocks < 16 {
+if total_blocks < 16 {
 
 return Err(io::Error::new(io::ErrorKind::InvalidInput, "Minimum 16 blocks required"));
 
 }
 
-let active\_ledger\_root: u64 = 2;
+let active_ledger_root: u64 = 2;
 
-let quarantine\_root: u64 = 3;
+let quarantine_root: u64 = 3;
 
-let rag\_index\_root: u64 = 4;
+let rag_index_root: u64 = 4;
 
-let genesis\_data\_block: u64 = 5;
+let genesis_data_block: u64 = 5;
 
-let next\_free\_block: u64 = 6;
+let next_free_block: u64 = 6;
 
-let backup\_sb\_block: u64 = total\_blocks - 1;
+let backup_sb_block: u64 = total_blocks - 1;
 
-let free\_blocks: u64 = backup\_sb\_block - next\_free\_block;
+let free_blocks: u64 = backup_sb_block - next_free_block;
 
-let now\_ns = SystemTime::now()
+let now_ns = SystemTime::now()
 
-.duration\_since(UNIX\_EPOCH)
+.duration_since(UNIX_EPOCH)
 
-.unwrap\_or\_default()
+.unwrap_or_default()
 
-.as\_nanos() as u64;
+.as_nanos() as u64;
 
-let vol\_uuid = Uuid::new\_v4();
+let vol_uuid = Uuid::new_v4();
 
-let mut label\_buf = [0u8; 16];
+let mut label_buf = [0u8; 16];
 
-let copy\_len = opts.label.len().min(15);
+let copy_len = opts.label.len().min(15);
 
-label\_buf[..copy\_len].copy\_from\_slice(&opts.label.as\_bytes()[..copy\_len]);
+label_buf[..copy_len].copy_from_slice(&opts.label.as_bytes()[..copy_len]);
 
-let genesis\_text = format!(
+let genesis_text = format!(
 
-"CUCFS\_V2\_GENESIS|UUID={}|LABEL={}|EPOCH=1|C=1.0000\n",
+"CUCFS_V2_GENESIS|UUID={}|LABEL={}|EPOCH=1|C=1.0000\n",
 
-vol\_uuid, opts.label
+vol_uuid, opts.label
 
 );
 
-let genesis\_bytes = genesis\_text.as\_bytes();
+let genesis_bytes = genesis_text.as_bytes();
 
-let payload\_blake3 = *blake3::hash(genesis\_bytes).as\_bytes();
+let payload_blake3 = *blake3::hash(genesis_bytes).as_bytes();
 
-let mut genesis\_data\_page = [0u8; BLOCK\_SIZE];
+let mut genesis_data_page = [0u8; BLOCK_SIZE];
 
-genesis\_data\_page[..genesis\_bytes.len()].copy\_from\_slice(genesis\_bytes);
+genesis_data_page[..genesis_bytes.len()].copy_from_slice(genesis_bytes);
 
-let upright\_runes = [1i8; 32];
+let upright_runes = [1i8; 32];
 
-let mut uri\_buf = [0u8; 56];
+let mut uri_buf = [0u8; 56];
 
-uri\_buf[..11].copy\_from\_slice(b"genesis.cuc");
+uri_buf[..11].copy_from_slice(b"genesis.cuc");
 
-let mut genesis\_stalk = StalkRecordV2 {
+let mut genesis_stalk = StalkRecordV2 {
 
-stalk\_id: 1,
+stalk_id: 1,
 
-parent\_stalk\_id: 0,
+parent_stalk_id: 0,
 
-created\_ns: now\_ns,
+created_ns: now_ns,
 
-modified\_ns: now\_ns,
+modified_ns: now_ns,
 
-byte\_length: genesis\_bytes.len() as u64,
+byte_length: genesis_bytes.len() as u64,
 
-primary\_extent: ExtentRun {
+primary_extent: ExtentRun {
 
-logical\_offset: 0,
+logical_offset: 0,
 
-physical\_block: genesis\_data\_block,
+physical_block: genesis_data_block,
 
-block\_count: 1,
+block_count: 1,
 
 flags: 0x01,
 
-codec: CODEC\_NONE,
+codec: CODEC_NONE,
 
 },
 
-overflow\_extent\_blk: 0,
+overflow_extent_blk: 0,
 
-stalk\_flags: STALK\_ACTIVE | STALK\_INVARIANT\_LOCKED,
+stalk_flags: STALK_ACTIVE | STALK_INVARIANT_LOCKED,
 
-aperture\_state: 10000,
+aperture_state: 10000,
 
-score\_o: 1.0,
+score_o: 1.0,
 
-score\_e: 1.0,
+score_e: 1.0,
 
-score\_h: 1.0,
+score_h: 1.0,
 
-score\_x: 1.0,
+score_x: 1.0,
 
-score\_c: 1.0,
+score_c: 1.0,
 
-drift\_d: 0.0,
+drift_d: 0.0,
 
-lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(&upright\_runes),
+lsh_band_sig: StalkRecordV2::compute_lsh_sig(&upright_runes),
 
-rune\_stalk\_32: upright\_runes,
+rune_stalk_32: upright_runes,
 
-payload\_blake3,
+payload_blake3,
 
-name\_or\_uri: uri\_buf,
+name_or_uri: uri_buf,
 
-record\_blake3: [0u8; 32],
+record_blake3: [0u8; 32],
 
 };
 
-genesis\_stalk.record\_blake3 = genesis\_stalk.compute\_mac();
+genesis_stalk.record_blake3 = genesis_stalk.compute_mac();
 
-let (active\_root\_page, merkle\_root\_blake3) =
+let (active_root_page, merkle_root_blake3) =
 
-pack\_stalk\_leaf\_page(active\_ledger\_root, 1, 0, 0, &[genesis\_stalk])?;
+pack_stalk_leaf_page(active_ledger_root, 1, 0, 0, &[genesis_stalk])?;
 
-let (quar\_root\_page, \_) = pack\_stalk\_leaf\_page(quarantine\_root, 1, 0, 0, &[])?;
+let (quar_root_page, _) = pack_stalk_leaf_page(quarantine_root, 1, 0, 0, &[])?;
 
-let (rag\_root\_page, \_) = pack\_rag\_leaf\_page(rag\_index\_root, 1, 0, 0, &[])?;
+let (rag_root_page, _) = pack_rag_leaf_page(rag_index_root, 1, 0, 0, &[])?;
 
-let horizon\_bound = (free\_blocks.max(1) as f32).ln();
+let horizon_bound = (free_blocks.max(1) as f32).ln();
 
 let mut sb = SuperblockV2::zeroed();
 
-sb.magic = MAGIC\_V2;
+sb.magic = MAGIC_V2;
 
-sb.volume\_uuid = *vol\_uuid.as\_bytes();
+sb.volume_uuid = *vol_uuid.as_bytes();
 
-sb.volume\_label = label\_buf;
+sb.volume_label = label_buf;
 
-sb.block\_size = BLOCK\_SIZE as u32;
+sb.block_size = BLOCK_SIZE as u32;
 
-sb.state\_flags = FLAG\_COHERENT\_CLEAN;
+sb.state_flags = FLAG_COHERENT_CLEAN;
 
-sb.generation\_epoch = 1;
+sb.generation_epoch = 1;
 
-sb.total\_blocks = total\_blocks;
+sb.total_blocks = total_blocks;
 
-sb.free\_blocks = free\_blocks;
+sb.free_blocks = free_blocks;
 
-sb.active\_ledger\_root = active\_ledger\_root;
+sb.active_ledger_root = active_ledger_root;
 
-sb.quarantine\_root = quarantine\_root;
+sb.quarantine_root = quarantine_root;
 
-sb.rag\_index\_root = rag\_index\_root;
+sb.rag_index_root = rag_index_root;
 
-sb.free\_space\_root = next\_free\_block;
+sb.free_space_root = next_free_block;
 
-sb.drift\_gate\_max = opts.drift\_gate\_max;
+sb.drift_gate_max = opts.drift_gate_max;
 
-sb.aperture\_c\_open = opts.aperture\_c\_open;
+sb.aperture_c_open = opts.aperture_c_open;
 
-sb.aperture\_c\_hold = opts.aperture\_c\_hold;
+sb.aperture_c_hold = opts.aperture_c_hold;
 
-sb.k\_compat = opts.k\_compat;
+sb.k_compat = opts.k_compat;
 
-sb.lambda\_cost = opts.lambda\_cost;
+sb.lambda_cost = opts.lambda_cost;
 
-sb.global\_coherence = 1.0;
+sb.global_coherence = 1.0;
 
-sb.bekenstein\_horizon = horizon\_bound;
+sb.bekenstein_horizon = horizon_bound;
 
-sb.quarantined\_count = 0;
+sb.quarantined_count = 0;
 
-sb.merkle\_root\_blake3 = merkle\_root\_blake3;
+sb.merkle_root_blake3 = merkle_root_blake3;
 
-sb.prev\_sb\_blake3 = [0u8; 32];
+sb.prev_sb_blake3 = [0u8; 32];
 
-sb.superblock\_blake3 = sb.compute\_mac();
+sb.superblock_blake3 = sb.compute_mac();
 
-let zero\_page = [0u8; BLOCK\_SIZE];
+let zero_page = [0u8; BLOCK_SIZE];
 
 file.seek(SeekFrom::Start(0))?;
 
-file.write\_all(&zero\_page)?;
+file.write_all(&zero_page)?;
 
-file.seek(SeekFrom::Start(active\_ledger\_root * BLOCK\_SIZE as u64))?;
+file.seek(SeekFrom::Start(active_ledger_root * BLOCK_SIZE as u64))?;
 
-file.write\_all(&active\_root\_page)?;
+file.write_all(&active_root_page)?;
 
-file.write\_all(&quar\_root\_page)?;
+file.write_all(&quar_root_page)?;
 
-file.write\_all(&rag\_root\_page)?;
+file.write_all(&rag_root_page)?;
 
-file.write\_all(&genesis\_data\_page)?;
+file.write_all(&genesis_data_page)?;
 
-let sb\_raw = bytemuck::bytes\_of(&sb);
+let sb_raw = bytemuck::bytes_of(&sb);
 
-file.seek(SeekFrom::Start(1 * BLOCK\_SIZE as u64))?;
+file.seek(SeekFrom::Start(1 * BLOCK_SIZE as u64))?;
 
-file.write\_all(sb\_raw)?;
+file.write_all(sb_raw)?;
 
-file.sync\_all()?;
+file.sync_all()?;
 
-file.seek(SeekFrom::Start(backup\_sb\_block * BLOCK\_SIZE as u64))?;
+file.seek(SeekFrom::Start(backup_sb_block * BLOCK_SIZE as u64))?;
 
-file.write\_all(sb\_raw)?;
+file.write_all(sb_raw)?;
 
-file.sync\_all()?;
+file.sync_all()?;
 
 println!("[OK] Formatted '{:?}' as CUCFS v2.1 (Dynamic CoW B+ Tree + BLAKE3)", opts.target);
 
-println!(" Volume Label : {} | UUID: {}", opts.label, vol\_uuid);
+println!(" Volume Label : {} | UUID: {}", opts.label, vol_uuid);
 
-println!(" Merkle Root : {}", blake3::Hash::from(merkle\_root\_blake3).to\_hex());
+println!(" Merkle Root : {}", blake3::Hash::from(merkle_root_blake3).to_hex());
 
 Ok(())
 

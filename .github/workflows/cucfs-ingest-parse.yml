@@ -1,0 +1,26 @@
+name: CUCFS v2.1 ingest source parse check
+
+on:
+  push:
+    branches:
+      - cucfs/recover-v2-1-modules
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-source-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out implementation branch
+        uses: actions/checkout@v4
+        with:
+          ref: cucfs/recover-v2-1-modules
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Parse newly authored ingest source
+        run: rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/ingest.rs > /dev/null

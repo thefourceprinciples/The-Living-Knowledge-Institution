@@ -141,6 +141,36 @@ No Rust compilation or Cargo test execution was performed in this phase.
 
 A separate v2.1 conversation submission titled "Updated `src/ingest.rs` (Policy-Aware Multi-Page B+ Tree Ingestion)" was recovered as `ingest-v2.1-policy-aware.fragment.txt` (270 lines). It ends inside the per-file policy evaluation section, before the function and module are closed. It is therefore an independent, more focused fragment, not a complete source module.
 
-The earlier v2 ingest block also terminates mid-expression. The bootstrap-script rendition is longer but contains an inserted continuation instruction and embedded Markdown fence. The three records corroborate the intended ingest responsibilities but do not provide a clean complete source file. No missing tail has been reconstructed.
+A focused recovery pass found a complete, separately fenced **v2.0** ingest submission in the v2.0 archive. It is preserved as `ingest-v2.rs.candidate` with source boundaries, blob provenance, and mechanical normalization documented. The 859-line block contains `IngestOptions` and `ingest_into_volume`; coarse brace counts balance, but the source contains a suspicious `sum::()` expression and has not been compiled or tested.
 
-**Decision:** ingest remains the sole major source-module gap in the recovered v2.1 module set. A future implementation must either recover a complete source submission or be clearly labeled a new, independently authored implementation with new provenance.
+This does **not** fill the v2.1 gap. The v2.0 source depends on the v2.0 layout/compression API and does not implement the v2.1 policy-aware interface. The v2.1 bootstrap-script rendition remains transcript-contaminated, and the separate policy-aware submission ends mid-function.
+
+**Decision:** historical ingest source is now recovered for v2.0 only. The v2.1 source-module gap remains. Do not mix versions or silently adapt the v2.0 candidate. Continue searching for a complete v2.1 submission; if none exists, request explicit authorization for a separately labeled new implementation.
+
+
+## Phase 4 — static interface audit
+
+Added `recovery/cucfs/INTERFACE_AUDIT.md` documenting the candidate dependency graph, public API surface, normalization correction, and build/safety blockers.
+
+The initial extraction left some escaped underscores in Rust identifiers. This was corrected mechanically across the eight v2.1 Rust candidates. Remaining backslashes are legitimate Rust string/byte escapes. A static text scan found no Markdown fences, transcript phrases, escaped identifiers, TODO/FIXME markers, or `unimplemented!` markers; one ellipsis token in `main` requires manual inspection. This is not a Rust parser or compilation result.
+
+The interface audit confirms a hard compile blocker: `main.rs` imports `crate::ingest::{ingest_into_volume, IngestOptions}`, but only incomplete ingest fragments have been recovered. No crate manifest or compile/test evidence is established. See the audit for required next gates.
+
+### Final targeted v2.1 ingest search
+
+The full v2.1 transcript was searched again for complete ingest submissions and continuation boundaries. No complete, internally consistent v2.1 policy-aware `ingest.rs` could be recovered:
+
+- The explicit “complete file” replacement is only 271 lines and stops inside `ingest_into_volume`, before policy evaluation and function closure.
+- The bootstrap-script version is interrupted inside `compute_rune_resonance`. A later response labeled as its continuation starts at `fn sign_rag_edge`, then proceeds through `collect_items` and the ingest body. It does not continue the interrupted function at the point of interruption. The later transcript tail is escaped and cannot be joined without reconstructing missing/duplicated structure.
+
+These are useful corroborating fragments, not a complete source file. They remain fragments; no stitching or inferred code was added.
+
+**Final recovery status:** v2.0 has a separate complete historical ingest candidate (still uncompiled and requiring review). v2.1 remains incomplete. To proceed with v2.1, either explicitly authorize a newly authored implementation with separate provenance, or leave the historical recovery incomplete. No v2.1 implementation was created during this recovery pass.
+
+### Authorized new v2.1 ingest implementation
+
+The steward authorized a new implementation after the final historical recovery search. The new code is stored separately at `implementation/cucfs-v2.1/src/ingest.rs`, with provenance and integration limits in `implementation/cucfs-v2.1/INGEST_IMPLEMENTATION_NOTES.md`. It is not historical source and does not modify or replace the recovered fragments.
+
+A parser-only GitHub Actions workflow has been added. The initial run attempted to check out an earlier branch SHA after the branch had advanced and failed during checkout, before Rust installation or source parsing. A new run for the latest branch head is pending. No compiler/type-check, Cargo tests, runtime tests, or filesystem safety tests have been completed.
+
+The historical candidate set remains distinct from this implementation. The implementation must not be wired into the executable candidate crate until the policy module is repaired, the B+ tree reader is hardened, and the integration/test gates in the implementation notes pass.

@@ -4,101 +4,101 @@ use std::path::Path;
 
 use std::process::Command;
 
-use crate::compression::is\_precompressed\_magic;
+use crate::compression::is_precompressed_magic;
 
-pub const POLICY\_FILENAME: &str = ".cucfs\_policy.json";
+pub const POLICY_FILENAME: &str = ".cucfs_policy.json";
 
 #[derive(Clone, Debug)]
 
 pub struct DomainPolicy {
 
-pub policy\_name: String,
+pub policy_name: String,
 
 pub evaluator: String,
 
-pub drift\_gate\_max: f32,
+pub drift_gate_max: f32,
 
-pub required\_keys: Vec,
+pub required_keys: Vec,
 
-pub min\_bytes: usize,
+pub min_bytes: usize,
 
-pub auto\_lock\_on\_pass: bool,
+pub auto_lock_on_pass: bool,
 
-pub linter\_cmd: Option,
+pub linter_cmd: Option,
 
 }
 
 impl DomainPolicy {
 
-pub fn with\_default\_drift(default\_drift\_max: f32) -> Self {
+pub fn with_default_drift(default_drift_max: f32) -> Self {
 
 Self {
 
-policy\_name: "default-universal".to\_string(),
+policy_name: "default-universal".to_string(),
 
-evaluator: "auto".to\_string(),
+evaluator: "auto".to_string(),
 
-drift\_gate\_max: default\_drift\_max,
+drift_gate_max: default_drift_max,
 
-required\_keys: Vec::new(),
+required_keys: Vec::new(),
 
-min\_bytes: 1,
+min_bytes: 1,
 
-auto\_lock\_on\_pass: false,
+auto_lock_on_pass: false,
 
-linter\_cmd: None,
-
-}
+linter_cmd: None,
 
 }
 
-pub fn from\_json\_str(raw: &str, fallback\_drift: f32) -> Self {
+}
 
-let mut pol = Self::with\_default\_drift(fallback\_drift);
+pub fn from_json_str(raw: &str, fallback_drift: f32) -> Self {
 
-if let Some(v) = extract\_json\_string(raw, "policy\_id") {
+let mut pol = Self::with_default_drift(fallback_drift);
 
-pol.policy\_name = v;
+if let Some(v) = extract_json_string(raw, "policy_id") {
+
+pol.policy_name = v;
 
 }
 
-if let Some(v) = extract\_json\_string(raw, "evaluator") {
+if let Some(v) = extract_json_string(raw, "evaluator") {
 
 pol.evaluator = v;
 
 }
 
-if let Some(v) = extract\_json\_f32(raw, "drift\_gate\_max") {
+if let Some(v) = extract_json_f32(raw, "drift_gate_max") {
 
-pol.drift\_gate\_max = v;
-
-}
-
-if let Some(v) = extract\_json\_usize(raw, "min\_bytes") {
-
-pol.min\_bytes = v;
+pol.drift_gate_max = v;
 
 }
 
-if let Some(v) = extract\_json\_bool(raw, "auto\_lock\_on\_pass") {
+if let Some(v) = extract_json_usize(raw, "min_bytes") {
 
-pol.auto\_lock\_on\_pass = v;
-
-}
-
-if let Some(v) = extract\_json\_string(raw, "linter\_cmd") {
-
-if !v.is\_empty() {
-
-pol.linter\_cmd = Some(v);
+pol.min_bytes = v;
 
 }
 
+if let Some(v) = extract_json_bool(raw, "auto_lock_on_pass") {
+
+pol.auto_lock_on_pass = v;
+
 }
 
-if let Some(keys) = extract\_json\_string\_array(raw, "required\_json\_keys") {
+if let Some(v) = extract_json_string(raw, "linter_cmd") {
 
-pol.required\_keys = keys;
+if !v.is_empty() {
+
+pol.linter_cmd = Some(v);
+
+}
+
+}
+
+if let Some(keys) = extract_json_string_array(raw, "required_json_keys") {
+
+pol.required_keys = keys;
 
 }
 
@@ -108,41 +108,41 @@ pol
 
 }
 
-pub fn resolve\_policy\_for\_path(
+pub fn resolve_policy_for_path(
 
-file\_path: &Path,
+file_path: &Path,
 
-root\_bound: &Path,
+root_bound: &Path,
 
-volume\_drift\_max: f32,
+volume_drift_max: f32,
 
 ) -> DomainPolicy {
 
-let mut cursor = if file\_path.is\_dir() {
+let mut cursor = if file_path.is_dir() {
 
-Some(file\_path)
+Some(file_path)
 
 } else {
 
-file\_path.parent()
+file_path.parent()
 
 };
 
 while let Some(dir) = cursor {
 
-let candidate = dir.join(POLICY\_FILENAME);
+let candidate = dir.join(POLICY_FILENAME);
 
-if candidate.is\_file() {
+if candidate.is_file() {
 
-if let Ok(content) = fs::read\_to\_string(&candidate) {
+if let Ok(content) = fs::read_to_string(&candidate) {
 
-return DomainPolicy::from\_json\_str(&content, volume\_drift\_max);
-
-}
+return DomainPolicy::from_json_str(&content, volume_drift_max);
 
 }
 
-if dir == root\_bound {
+}
+
+if dir == root_bound {
 
 break;
 
@@ -152,7 +152,7 @@ cursor = dir.parent();
 
 }
 
-DomainPolicy::with\_default\_drift(volume\_drift\_max)
+DomainPolicy::with_default_drift(volume_drift_max)
 
 }
 
@@ -162,11 +162,11 @@ pub struct EvaluationOutcome {
 
 pub scores: (f32, f32, f32, f32),
 
-pub drift\_d: f32,
+pub drift_d: f32,
 
 pub runes: [i8; 32],
 
-pub payload\_blake3: [u8; 32],
+pub payload_blake3: [u8; 32],
 
 pub diagnostic: String,
 
@@ -184,29 +184,29 @@ impl CoherenceEvaluator for JsonStructureEvaluator {
 
 fn evaluate(&self, *uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {*
 
-*let digest = *blake3::hash(payload).as\_bytes();*
+*let digest = *blake3::hash(payload).as_bytes();*
 
-*let text = match std::str::from\_utf8(payload) {*
+*let text = match std::str::from_utf8(payload) {*
 
 *Ok(t) => t.trim(),*
 
 *Err(*) => {
 
-return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON");
+return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON");
 
 }
 
 };
 
-let valid\_enclosure = (text.starts\_with('{') && text.ends\_with('}'))
+let valid_enclosure = (text.starts_with('{') && text.ends_with('}'))
 
-|| (text.starts\_with('[') && text.ends\_with(']'));
+|| (text.starts_with('[') && text.ends_with(']'));
 
-let balanced = check\_balanced\_delimiters(text);
+let balanced = check_balanced_delimiters(text);
 
-if !valid\_enclosure || !balanced || text.len() < policy.min\_bytes {
+if !valid_enclosure || !balanced || text.len() < policy.min_bytes {
 
-return build\_outcome(
+return build_outcome(
 
 (0.65, 0.55, 1.0, 0.85),
 
@@ -220,43 +220,43 @@ digest,
 
 }
 
-let mut missing\_keys = Vec::new();
+let mut missing_keys = Vec::new();
 
-for key in &policy.required\_keys {
+for key in &policy.required_keys {
 
 let needle = format!(""{}"", key);
 
 if !text.contains(&needle) {
 
-missing\_keys.push(key.as\_str());
+missing_keys.push(key.as_str());
 
 }
 
 }
 
-if !missing\_keys.is\_empty() {
+if !missing_keys.is_empty() {
 
-let penalty = (missing\_keys.len() as f32) * 0.15;
+let penalty = (missing_keys.len() as f32) * 0.15;
 
-let score\_x = (1.0 - penalty).max(0.40);
+let score_x = (1.0 - penalty).max(0.40);
 
 let drift = (0.18 + penalty * 0.5).min(1.0);
 
-return build\_outcome(
+return build_outcome(
 
-(0.95, 0.90, 1.0, score\_x),
+(0.95, 0.90, 1.0, score_x),
 
 drift,
 
 digest,
 
-&format!("Missing required JSON keys: {:?}", missing\_keys),
+&format!("Missing required JSON keys: {:?}", missing_keys),
 
 );
 
 }
 
-build\_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
+build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
 
 }
 
@@ -268,31 +268,31 @@ impl CoherenceEvaluator for MediaAssetEvaluator {
 
 fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
 
-let digest = *blake3::hash(payload).as\_bytes();
+let digest = *blake3::hash(payload).as_bytes();
 
-if payload.len() < policy.min\_bytes.max(16) {
+if payload.len() < policy.min_bytes.max(16) {
 
-return build\_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
+return build_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
 
 }
 
-let lower = uri.to\_ascii\_lowercase();
+let lower = uri.to_ascii_lowercase();
 
-let header\_ok = is\_precompressed\_magic(payload)
+let header_ok = is_precompressed_magic(payload)
 
-|| payload.starts\_with(b"DDS ")
+|| payload.starts_with(b"DDS ")
 
-|| payload.starts\_with(b"RIFF")
+|| payload.starts_with(b"RIFF")
 
-|| payload.starts\_with(b"OggS")
+|| payload.starts_with(b"OggS")
 
-|| lower.ends\_with(".pak")
+|| lower.ends_with(".pak")
 
-|| lower.ends\_with(".nca");
+|| lower.ends_with(".nca");
 
-if !header\_ok {
+if !header_ok {
 
-return build\_outcome(
+return build_outcome(
 
 (0.60, 0.70, 1.0, 0.80),
 
@@ -306,11 +306,11 @@ digest,
 
 }
 
-let tail = &payload[payload.len().saturating\_sub(64)..];
+let tail = &payload[payload.len().saturating_sub(64)..];
 
 if tail.iter().all(|&b| b == 0) && payload.len() > 4096 {
 
-return build\_outcome(
+return build_outcome(
 
 (0.75, 0.72, 1.0, 0.85),
 
@@ -324,7 +324,7 @@ digest,
 
 }
 
-build\_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
+build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
 
 }
 
@@ -334,59 +334,59 @@ pub struct CsvTabularEvaluator;
 
 impl CoherenceEvaluator for CsvTabularEvaluator {
 
-fn evaluate(&self, \_uri: &str, payload: &[u8], *policy: &DomainPolicy) -> EvaluationOutcome {*
+fn evaluate(&self, _uri: &str, payload: &[u8], *policy: &DomainPolicy) -> EvaluationOutcome {*
 
-*let digest = *blake3::hash(payload).as\_bytes();*
+*let digest = *blake3::hash(payload).as_bytes();*
 
-*let text = match std::str::from\_utf8(payload) {*
+*let text = match std::str::from_utf8(payload) {*
 
 *Ok(t) => t,*
 
-*Err(*) => return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
+*Err(*) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
 
 };
 
-let mut lines = text.lines().filter(|l| !l.trim().is\_empty());
+let mut lines = text.lines().filter(|l| !l.trim().is_empty());
 
 let header = match lines.next() {
 
 Some(h) => h,
 
-None => return build\_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
+None => return build_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
 
 };
 
-let expected\_cols = header.split(',').count();
+let expected_cols = header.split(',').count();
 
-if expected\_cols < 2 {
+if expected_cols < 2 {
 
-return build\_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
+return build_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
 
 }
 
-let mut bad\_rows = 0usize;
+let mut bad_rows = 0usize;
 
-let mut total\_rows = 0usize;
+let mut total_rows = 0usize;
 
 for row in lines {
 
-total\_rows += 1;
+total_rows += 1;
 
-if row.split(',').count() != expected\_cols {
+if row.split(',').count() != expected_cols {
 
-bad\_rows += 1;
-
-}
+bad_rows += 1;
 
 }
 
-if bad\_rows > 0 {
+}
 
-let err\_ratio = (bad\_rows as f32) / (total\_rows.max(1) as f32);
+if bad_rows > 0 {
 
-let drift = (0.16 + err\_ratio * 0.5).min(1.0);
+let err_ratio = (bad_rows as f32) / (total_rows.max(1) as f32);
 
-return build\_outcome(
+let drift = (0.16 + err_ratio * 0.5).min(1.0);
+
+return build_outcome(
 
 (0.80, 0.70, 1.0, 0.75),
 
@@ -394,13 +394,13 @@ drift,
 
 digest,
 
-&format!("CSV column mismatch in {}/{} rows", bad\_rows, total\_rows),
+&format!("CSV column mismatch in {}/{} rows", bad_rows, total_rows),
 
 );
 
 }
 
-build\_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
+build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
 
 }
 
@@ -410,21 +410,21 @@ pub struct CodeSyntaxEvaluator;
 
 impl CoherenceEvaluator for CodeSyntaxEvaluator {
 
-fn evaluate(&self, \_uri: &str, payload: &[u8], *policy: &DomainPolicy) -> EvaluationOutcome {*
+fn evaluate(&self, _uri: &str, payload: &[u8], *policy: &DomainPolicy) -> EvaluationOutcome {*
 
-*let digest = *blake3::hash(payload).as\_bytes();*
+*let digest = *blake3::hash(payload).as_bytes();*
 
-*let text = match std::str::from\_utf8(payload) {*
+*let text = match std::str::from_utf8(payload) {*
 
 *Ok(t) => t,*
 
-*Err(*) => return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source"),
+*Err(*) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source"),
 
 };
 
 if text.contains("<<<<<<< ") || text.contains("=======\n") || text.contains(">>>>>>> ") {
 
-return build\_outcome(
+return build_outcome(
 
 (0.50, 0.60, 1.0, 0.50),
 
@@ -438,9 +438,9 @@ digest,
 
 }
 
-if !check\_balanced\_delimiters(text) {
+if !check_balanced_delimiters(text) {
 
-return build\_outcome(
+return build_outcome(
 
 (0.85, 0.75, 1.0, 0.75),
 
@@ -454,33 +454,33 @@ digest,
 
 }
 
-build\_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
+build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
 
 }
 
 }
 
-pub fn evaluate\_with\_policy(uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+pub fn evaluate_with_policy(uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
 
-let lower = uri.to\_ascii\_lowercase();
+let lower = uri.to_ascii_lowercase();
 
 let mode = if policy.evaluator == "auto" {
 
-if lower.ends\_with(".json") {
+if lower.ends_with(".json") {
 
-"json\_schema"
+"json_schema"
 
-} else if lower.ends\_with(".csv") {
+} else if lower.ends_with(".csv") {
 
-"csv\_tabular"
+"csv_tabular"
 
-} else if lower.ends\_with(".rs") || lower.ends\_with(".py") || lower.ends\_with(".js") || lower.ends\_with(".ts") {
+} else if lower.ends_with(".rs") || lower.ends_with(".py") || lower.ends_with(".js") || lower.ends_with(".ts") {
 
-"code\_syntax"
+"code_syntax"
 
-} else if lower.ends\_with(".mp4") || lower.ends\_with(".mkv") || lower.ends\_with(".png") || lower.ends\_with(".pak") || lower.ends\_with(".dds") {
+} else if lower.ends_with(".mp4") || lower.ends_with(".mkv") || lower.ends_with(".png") || lower.ends_with(".pak") || lower.ends_with(".dds") {
 
-"media\_header"
+"media_header"
 
 } else {
 
@@ -490,45 +490,45 @@ if lower.ends\_with(".json") {
 
 } else {
 
-policy.evaluator.as\_str()
+policy.evaluator.as_str()
 
 };
 
 let mut outcome = match mode {
 
-"json\_schema" => JsonStructureEvaluator.evaluate(uri, payload, policy),
+"json_schema" => JsonStructureEvaluator.evaluate(uri, payload, policy),
 
-"media\_header" => MediaAssetEvaluator.evaluate(uri, payload, policy),
+"media_header" => MediaAssetEvaluator.evaluate(uri, payload, policy),
 
-"csv\_tabular" => CsvTabularEvaluator.evaluate(uri, payload, policy),
+"csv_tabular" => CsvTabularEvaluator.evaluate(uri, payload, policy),
 
-"code\_syntax" => CodeSyntaxEvaluator.evaluate(uri, payload, policy),
+"code_syntax" => CodeSyntaxEvaluator.evaluate(uri, payload, policy),
 
-\_ => {
+_ => {
 
-let digest = *blake3::hash(payload).as\_bytes();
+let digest = *blake3::hash(payload).as_bytes();
 
-let utf8\_ok = std::str::from\_utf8(payload).is\_ok();
+let utf8_ok = std::str::from_utf8(payload).is_ok();
 
-let o = if utf8\_ok { 1.0 } else { 0.85 };
+let o = if utf8_ok { 1.0 } else { 0.85 };
 
-build\_outcome((o, 0.96, 1.0, 0.95), 1.0 - (o * 0.96), digest, "Generic coherence check")
+build_outcome((o, 0.96, 1.0, 0.95), 1.0 - (o * 0.96), digest, "Generic coherence check")
 
 }
 
 };
 
-if let Some(cmd\_str) = &policy.linter\_cmd {
+if let Some(cmd_str) = &policy.linter_cmd {
 
-if let Ok(status) = Command::new("sh").arg("-c").arg(cmd\_str).status() {
+if let Ok(status) = Command::new("sh").arg("-c").arg(cmd_str).status() {
 
 if !status.success() {
 
 outcome.scores.3 = 0.50;
 
-outcome.drift\_d = 0.350;
+outcome.drift_d = 0.350;
 
-outcome.diagnostic = format!("External linter '{}' failed", cmd\_str);
+outcome.diagnostic = format!("External linter '{}' failed", cmd_str);
 
 }
 
@@ -540,29 +540,29 @@ outcome
 
 }
 
-fn check\_balanced\_delimiters(text: &str) -> bool {
+fn check_balanced_delimiters(text: &str) -> bool {
 
 let mut stack = Vec::new();
 
-let mut in\_string = false;
+let mut in_string = false;
 
 let mut escape = false;
 
 for ch in text.chars() {
 
-if in\_string {
+if in_string {
 
 if escape {
 
 escape = false;
 
-} else if ch == '\' {
+} else if ch == '' {
 
 escape = true;
 
 } else if ch == '"' {
 
-in\_string = false;
+in_string = false;
 
 }
 
@@ -572,7 +572,7 @@ continue;
 
 match ch {
 
-'"' => in\_string = true,
+'"' => in_string = true,
 
 '{' | '[' | '(' => stack.push(ch),
 
@@ -582,21 +582,21 @@ match ch {
 
 ')' => if stack.pop() != Some('(') { return false; },
 
-\_ => {}
+_ => {}
 
 }
 
 }
 
-stack.is\_empty() && !in\_string
+stack.is_empty() && !in_string
 
 }
 
-fn build\_outcome(
+fn build_outcome(
 
 scores: (f32, f32, f32, f32),
 
-drift\_d: f32,
+drift_d: f32,
 
 digest: [u8; 32],
 
@@ -604,13 +604,13 @@ msg: &str,
 
 ) -> EvaluationOutcome {
 
-let d\_rounded = (drift\_d * 10000.0).round() / 10000.0;
+let d_rounded = (drift_d * 10000.0).round() / 10000.0;
 
 let mut runes = [0i8; 32];
 
 for i in 0..32 {
 
-if d\_rounded > 0.150 && i < 6 {
+if d_rounded > 0.150 && i < 6 {
 
 runes[i] = -1;
 
@@ -630,79 +630,79 @@ EvaluationOutcome {
 
 scores,
 
-drift\_d: d\_rounded,
+drift_d: d_rounded,
 
 runes,
 
-payload\_blake3: digest,
+payload_blake3: digest,
 
-diagnostic: msg.to\_string(),
-
-}
+diagnostic: msg.to_string(),
 
 }
 
-fn find\_key\_value\_slice<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+}
+
+fn find_key_value_slice<'a>(json: &'a str, key: &str) -> Option<&'a str> {
 
 let pattern = format!(""{}"", key);
 
 let idx = json.find(&pattern)?;
 
-let after\_key = &json[idx + pattern.len()..];
+let after_key = &json[idx + pattern.len()..];
 
-let colon\_idx = after\_key.find(':')?;
+let colon_idx = after_key.find(':')?;
 
-Some(after\_key[colon\_idx + 1..].trim\_start())
-
-}
-
-fn extract\_json\_string(json: &str, key: &str) -> Option {
-
-let val = find\_key\_value\_slice(json, key)?;
-
-let inner = val.strip\_prefix('"')?;
-
-let end\_quote = inner.find('"')?;
-
-Some(inner[..end\_quote].to\_string())
+Some(after_key[colon_idx + 1..].trim_start())
 
 }
 
-fn extract\_json\_f32(json: &str, key: &str) -> Option {
+fn extract_json_string(json: &str, key: &str) -> Option {
 
-let val = find\_key\_value\_slice(json, key)?;
+let val = find_key_value_slice(json, key)?;
 
-let num\_str: String = val
+let inner = val.strip_prefix('"')?;
+
+let end_quote = inner.find('"')?;
+
+Some(inner[..end_quote].to_string())
+
+}
+
+fn extract_json_f32(json: &str, key: &str) -> Option {
+
+let val = find_key_value_slice(json, key)?;
+
+let num_str: String = val
 
 .chars()
 
-.take\_while(|c| c.is\_ascii\_digit() || *c == '.' || *c == '-')
+.take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
 
 .collect();
 
-num\_str.parse::().ok()
+num_str.parse::().ok()
 
 }
 
-fn extract\_json\_usize(json: &str, key: &str) -> Option {
+fn extract_json_usize(json: &str, key: &str) -> Option {
 
-let val = find\_key\_value\_slice(json, key)?;
+let val = find_key_value_slice(json, key)?;
 
-let num\_str: String = val.chars().take\_while(|c| c.is\_ascii\_digit()).collect();
+let num_str: String = val.chars().take_while(|c| c.is_ascii_digit()).collect();
 
-num\_str.parse::().ok()
+num_str.parse::().ok()
 
 }
 
-fn extract\_json\_bool(json: &str, key: &str) -> Option {
+fn extract_json_bool(json: &str, key: &str) -> Option {
 
-let val = find\_key\_value\_slice(json, key)?;
+let val = find_key_value_slice(json, key)?;
 
-if val.starts\_with("true") {
+if val.starts_with("true") {
 
 Some(true)
 
-} else if val.starts\_with("false") {
+} else if val.starts_with("false") {
 
 Some(false)
 
@@ -714,15 +714,15 @@ None
 
 }
 
-fn extract\_json\_string\_array(json: &str, key: &str) -> Option<Vec> {
+fn extract_json_string_array(json: &str, key: &str) -> Option<Vec> {
 
-let val = find\_key\_value\_slice(json, key)?;
+let val = find_key_value_slice(json, key)?;
 
-let arr\_inner = val.strip\_prefix('[')?;
+let arr_inner = val.strip_prefix('[')?;
 
-let end\_bracket = arr\_inner.find(']')?;
+let end_bracket = arr_inner.find(']')?;
 
-let body = &arr\_inner[..end\_bracket];
+let body = &arr_inner[..end_bracket];
 
 let mut out = Vec::new();
 
@@ -730,9 +730,9 @@ for part in body.split(',') {
 
 let trimmed = part.trim();
 
-if let Some(s) = trimmed.strip\_prefix('"').and\_then(|x| x.strip\_suffix('"')) {
+if let Some(s) = trimmed.strip_prefix('"').and_then(|x| x.strip_suffix('"')) {
 
-out.push(s.to\_string());
+out.push(s.to_string());
 
 }
 
