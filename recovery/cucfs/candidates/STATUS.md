@@ -180,3 +180,13 @@ The historical candidate set remains distinct from this implementation. The impl
 A newly authored integration policy module now lives at `implementation/cucfs-v2.1/src/policy.rs`; it is not recovered historical source. The malformed historical policy candidate remains unchanged in the recovery archive. The new module avoids shell execution, uses real JSON parsing, and labels its limited structural checks accurately.
 
 An isolated test harness was added under `implementation/cucfs-v2.1/policy-check/`. The parser/test workflow now downloads a GitHub source archive instead of using Git checkout, addressing the observed SHA-256 object-format incompatibility. No passing CI result is claimed until the latest workflow completes.
+
+### B+ tree and layout integration implementation
+
+New integration sources are present under `implementation/cucfs-v2.1/src/`:
+
+- `layout.rs`: integration copy of the recovered layout candidate with a documented `RagEdgeV2` field-order correction to make the record exactly 64 bytes, matching the B+ tree slot and 48-byte digest-input boundary. Historical source remains unchanged.
+- `btree.rs`: newly authored fail-closed reader/writer and allocator, with bounds checks, page/child digest validation, duplicate/cycle detection, depth limit, ordered-key checks, leaf-chain validation, and record checks.
+- `policy.rs`: newly authored structural policy evaluator; no shell execution.
+
+The isolated harness compiles layout, B+ tree, and policy together. Latest observed CI passed source parsing and all 16 unit tests. The ingest file is syntax-parsed only and has not been type-checked against the full module graph. No filesystem image, corruption, crash, or round-trip end-to-end validation has been completed.
