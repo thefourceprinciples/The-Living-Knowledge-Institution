@@ -20,8 +20,8 @@ The implementation:
 
 ## Important limitations
 
-1. **Not yet a buildable crate.** The recovered candidate policy module contains malformed/incomplete Rust syntax and underspecified generic types. The implementation expects its intended public API: `DomainPolicy`, `DomainPolicy::with_default_drift`, fields `policy_name`, `evaluator`, `drift_gate_max`, `required_keys`, `min_bytes`, `auto_lock_on_pass`, `linter_cmd`, and `evaluate_with_policy`. The integration policy module must be separately repaired and tested before this file can compile.
-2. Requires `serde_json` for strict policy parsing. Add a pinned version to the eventual crate manifest.
+1. **Not yet an integrated buildable crate.** A clean policy implementation now exists at `implementation/cucfs-v2.1/src/policy.rs`; it preserves the ingest-facing `DomainPolicy` and `evaluate_with_policy` interface without changing the recovered historical candidate. It uses `serde_json` for actual JSON parsing, checks required JSON keys as top-level object members, performs quoted-field/column-count checks for CSV, checks common container signatures, and performs only delimiter/string/comment balance checks for source code. It does not claim JSON Schema validation or language compilation.
+2. A focused harness at `implementation/cucfs-v2.1/policy-check/` runs policy-module unit tests with `serde_json` and `blake3`. These dependencies are not yet pinned in a canonical CUCFS crate manifest.
 3. Uses the existing B+ tree and compression candidate APIs. Those modules are not yet compiler-verified; the B+ tree reader must be hardened against malformed page counts, cycles, duplicate page references, and unaligned/invalid records before untrusted images are accepted.
 4. Whole-image staging requires available memory approximately equal to the volume image size, plus working buffers. Allocation failure returns an error before the original image is changed.
 5. Atomic replacement depends on same-filesystem rename semantics. The target must be a regular file, not a symlink. On platforms where rename cannot replace an existing file atomically, the operation fails closed. Parent-directory sync is used to improve rename durability.
@@ -37,10 +37,22 @@ The implementation:
 
 ## Next integration gates
 
-1. Create a clean integration copy of the policy module with explicit types and no shell execution; add tests for malformed JSON, unsupported keys, path escape, and evaluator failure.
+1. Review and pass the isolated policy-module parser and unit-test workflow.
 2. Reconcile the B+ tree candidate and fix bounds/cycle/page-count validation before ingestion calls it on an image.
-3. Establish a pinned Cargo manifest and compile the module set on the declared target.
+3. Establish a canonical, dependency-pinned Cargo manifest and compile the complete module set on the declared target.
 4. Add isolated-image tests for file and directory ingestion, quarantine, locked records, duplicate URIs, full-volume exhaustion, invalid superblocks, corrupt records, symlink rejection, and atomic-commit failure.
 5. Add fault-injection tests around temporary-file write, sync, rename, and parent-directory sync.
 6. Only promote this source into the executable crate after CI passes; retain this provenance note.
 
+
+## Policy, layout, and B+ tree integration progress
+
+New integration files now accompany the ingest implementation:
+
+- `src/layout.rs`: integration copy of the recovered layout candidate, with one documented correction to `RagEdgeV2` field order. The historical candidate places a 4-byte reserved field after an 8-byte timestamp; under `repr(C)` this introduces alignment padding and makes the record 72 bytes, contradicting the 64-byte size assertion and 64-byte B+ tree slots. The integration copy places the explicit four reserved bytes before the timestamp, yielding a 64-byte record and placing the 16-byte digest at byte offset 48, consistent with the existing digest calculation over bytes 0..48. The historical candidate remains unchanged.
+- `src/btree.rs`: newly authored B+ tree implementation with exact image geometry checks, checked block offsets, unaligned-safe reads, page MAC and header validation, strict item-count and padding checks, generation consistency, ordered keys, child digest verification, cycle/duplicate-page detection, bounded traversal depth, leaf-chain validation, and record/edge validation.
+- `src/policy.rs`: newly authored policy/evaluator implementation described above.
+
+The isolated harness now compiles the integration layout, B+ tree, and policy modules together and runs their unit tests. The latest observed CI run passed Rust parsing for the source files and **16 unit tests (0 failures)**. This does not compile `ingest.rs` against the full module set; it only parses ingest syntax. It is not a full filesystem build or runtime safety test.
+
+Remaining integration gaps: compression and ingest modules are not yet compiled together; the recovered mkfs/fsck/extract modules remain unintegrated; no canonical full-crate manifest or pinned dependency lockfile exists; no image-level or crash-injection tests have run.

@@ -1,0 +1,12 @@
+[package]
+name = "cucfs-v2-1-core-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+blake3 = "1.5"
+bytemuck = { version = "1.15", features = ["derive", "min_const_generics"] }
+lz4_flex = "0.11"
+serde_json = "1.0"
+zstd = "0.13"
