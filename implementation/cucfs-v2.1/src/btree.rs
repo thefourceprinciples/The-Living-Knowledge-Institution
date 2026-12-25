@@ -74,7 +74,7 @@ impl DynamicBlockAllocator {
 
     pub fn alloc_block(&mut self) -> io::Result<u64> {
         while let Some(block) = self.reclaimed_blocks.pop_first() {
-            if self.valid_data_block(block) {
+            if self.valid_tree_page_block(block) {
                 return Ok(block);
             }
         }
