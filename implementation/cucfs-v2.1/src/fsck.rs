@@ -335,6 +335,42 @@ fn audit_stalk(
     }
 }
 
+
+fn audit_extent_overlaps(records: &[&StalkRecordV2], report: &mut Report) {
+    let mut extents = Vec::new();
+    for record in records {
+        if (record.stalk_flags & STALK_DIRECTORY) != 0
+            || record.overflow_extent_blk != 0
+            || record.primary_extent.block_count == 0
+        {
+            continue;
+        }
+        let start = record.primary_extent.physical_block;
+        let Some(end) = start.checked_add(record.primary_extent.block_count as u64) else {
+            continue;
+        };
+        extents.push((start, end, record.stalk_id));
+    }
+
+    extents.sort_unstable_by_key(|(start, end, id)| (*start, *end, *id));
+    let mut furthest: Option<(u64, u64)> = None;
+    for (start, end, stalk_id) in extents {
+        if let Some((furthest_end, previous_id)) = furthest {
+            if start < furthest_end {
+                report.errors.push(format!(
+                    "Stalk {} shares payload extent blocks with stalk {}",
+                    stalk_id, previous_id
+                ));
+            }
+            if end > furthest_end {
+                furthest = Some((end, stalk_id));
+            }
+        } else {
+            furthest = Some((end, stalk_id));
+        }
+    }
+}
+
 fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
     let choice = choose_superblock(image)?;
     let sb = choice.selected;
@@ -360,6 +396,9 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
     let mut tree_pages: HashSet<u64> = active_pages.into_iter().collect();
     tree_pages.extend(quarantine_pages);
     tree_pages.extend(rag_pages);
+
+    let all_records: Vec<&StalkRecordV2> = active.iter().chain(quarantine.iter()).collect();
+    audit_extent_overlaps(&all_records, &mut report);
 
     let mut stalk_index = HashMap::new();
     for record in &active {
@@ -755,6 +794,69 @@ mod tests {
         assert!(!verify_volume(&opts).unwrap());
         let after = std::fs::read(&target).unwrap();
         assert_eq!(after, before, "read-only fsck must not modify a volume with a payload digest mismatch");
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn overlapping_payload_extents_fail_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut damaged = std::fs::read(&target).unwrap();
+
+        // Preserve the genesis record on reserved block 5. Add two otherwise
+        // valid records that both claim the same ordinary payload block 6.
+        let page_start = 2 * BLOCK_SIZE;
+        let records_start = page_start + 64;
+        let mut first: StalkRecordV2 =
+            bytemuck::pod_read_unaligned(&damaged[records_start..records_start + 256]);
+        let genesis_payload = damaged[5 * BLOCK_SIZE..6 * BLOCK_SIZE].to_vec();
+        damaged[6 * BLOCK_SIZE..7 * BLOCK_SIZE]
+            .copy_from_slice(&genesis_payload);
+
+        let mut second = first;
+        second.stalk_id = 2;
+        second.primary_extent.physical_block = 6;
+        second.name_or_uri = [0; 56];
+        second.name_or_uri[..10].copy_from_slice(b"/overlap-a");
+        second.record_blake3 = second.compute_mac();
+
+        let mut third = first;
+        third.stalk_id = 3;
+        third.primary_extent.physical_block = 6;
+        third.name_or_uri = [0; 56];
+        third.name_or_uri[..10].copy_from_slice(b"/overlap-b");
+        third.record_blake3 = third.compute_mac();
+
+        first.record_blake3 = first.compute_mac();
+        damaged[records_start + 256..records_start + 512]
+            .copy_from_slice(bytemuck::bytes_of(&second));
+        damaged[records_start + 512..records_start + 768]
+            .copy_from_slice(bytemuck::bytes_of(&third));
+        // Leaf item_count is the u16 at header byte offset 6.
+        damaged[page_start + 6..page_start + 8]
+            .copy_from_slice(&3u16.to_ne_bytes());
+
+        let page_digest = blake3::hash(&damaged[page_start..page_start + 0xFE0]);
+        damaged[page_start + 0xFE0..page_start + BLOCK_SIZE]
+            .copy_from_slice(page_digest.as_bytes());
+        let mut primary: SuperblockV2 =
+            bytemuck::pod_read_unaligned(&damaged[BLOCK_SIZE..2 * BLOCK_SIZE]);
+        primary.merkle_root_blake3 = *page_digest.as_bytes();
+        primary.superblock_blake3 = primary.compute_mac();
+        damaged[BLOCK_SIZE..2 * BLOCK_SIZE]
+            .copy_from_slice(bytemuck::bytes_of(&primary));
+        let backup_start = damaged.len() - BLOCK_SIZE;
+        damaged[backup_start..].copy_from_slice(bytemuck::bytes_of(&primary));
+        std::fs::write(&target, &damaged).unwrap();
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+        assert_eq!(
+            after, before,
+            "read-only fsck must not modify a volume with overlapping payload extents"
+        );
         std::fs::remove_file(target).unwrap();
     }
 
