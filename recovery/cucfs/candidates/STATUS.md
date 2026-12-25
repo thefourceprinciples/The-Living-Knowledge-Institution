@@ -190,3 +190,9 @@ New integration sources are present under `implementation/cucfs-v2.1/src/`:
 - `policy.rs`: newly authored structural policy evaluator; no shell execution.
 
 The isolated harness compiles layout, B+ tree, and policy together. Latest observed CI passed source parsing and all 16 unit tests. The ingest file is syntax-parsed only and has not been type-checked against the full module graph. No filesystem image, corruption, crash, or round-trip end-to-end validation has been completed.
+
+### Compression and ingest integration compile gate
+
+A newly authored `implementation/cucfs-v2.1/src/compression.rs` now supplies the ingest-facing compression API and enforces exact decoded lengths. The recovered compression candidate remains unchanged.
+
+The isolated harness now compiles layout, B+ tree, compression, policy, and ingest together. Latest CI passed Rust parsing and all **21 unit tests (0 failures)**. This type-checks ingest against those five integration modules; it does not build the full CUCFS crate or validate actual volume images. mkfs/fsck/extract/CLI/FUSE integration and filesystem safety tests remain outstanding.
