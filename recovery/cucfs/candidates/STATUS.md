@@ -155,3 +155,14 @@ Added `recovery/cucfs/INTERFACE_AUDIT.md` documenting the candidate dependency g
 The initial extraction left some escaped underscores in Rust identifiers. This was corrected mechanically across the eight v2.1 Rust candidates. Remaining backslashes are legitimate Rust string/byte escapes. A static text scan found no Markdown fences, transcript phrases, escaped identifiers, TODO/FIXME markers, or `unimplemented!` markers; one ellipsis token in `main` requires manual inspection. This is not a Rust parser or compilation result.
 
 The interface audit confirms a hard compile blocker: `main.rs` imports `crate::ingest::{ingest_into_volume, IngestOptions}`, but only incomplete ingest fragments have been recovered. No crate manifest or compile/test evidence is established. See the audit for required next gates.
+
+### Final targeted v2.1 ingest search
+
+The full v2.1 transcript was searched again for complete ingest submissions and continuation boundaries. No complete, internally consistent v2.1 policy-aware `ingest.rs` could be recovered:
+
+- The explicit “complete file” replacement is only 271 lines and stops inside `ingest_into_volume`, before policy evaluation and function closure.
+- The bootstrap-script version is interrupted inside `compute_rune_resonance`. A later response labeled as its continuation starts at `fn sign_rag_edge`, then proceeds through `collect_items` and the ingest body. It does not continue the interrupted function at the point of interruption. The later transcript tail is escaped and cannot be joined without reconstructing missing/duplicated structure.
+
+These are useful corroborating fragments, not a complete source file. They remain fragments; no stitching or inferred code was added.
+
+**Final recovery status:** v2.0 has a separate complete historical ingest candidate (still uncompiled and requiring review). v2.1 remains incomplete. To proceed with v2.1, either explicitly authorize a newly authored implementation with separate provenance, or leave the historical recovery incomplete. No v2.1 implementation was created during this recovery pass.
