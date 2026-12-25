@@ -135,3 +135,12 @@ The preserved v2.1 record contains additional complete source here-documents. Th
 5. Do not use CUCFS for irreplaceable data until crash-consistency and corruption-recovery tests pass.
 
 No Rust compilation or Cargo test execution was performed in this phase.
+
+
+### Additional ingest source check
+
+A separate v2.1 conversation submission titled "Updated `src/ingest.rs` (Policy-Aware Multi-Page B+ Tree Ingestion)" was recovered as `ingest-v2.1-policy-aware.fragment.txt` (270 lines). It ends inside the per-file policy evaluation section, before the function and module are closed. It is therefore an independent, more focused fragment, not a complete source module.
+
+The earlier v2 ingest block also terminates mid-expression. The bootstrap-script rendition is longer but contains an inserted continuation instruction and embedded Markdown fence. The three records corroborate the intended ingest responsibilities but do not provide a clean complete source file. No missing tail has been reconstructed.
+
+**Decision:** ingest remains the sole major source-module gap in the recovered v2.1 module set. A future implementation must either recover a complete source submission or be clearly labeled a new, independently authored implementation with new provenance.
