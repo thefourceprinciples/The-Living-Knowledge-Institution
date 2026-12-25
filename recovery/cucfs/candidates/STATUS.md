@@ -56,3 +56,33 @@ The policy implementation also needs design corrections before promotion:
 - Candidate line counts and block boundaries were checked.
 - No Rust compiler or Cargo test suite was run.
 - No candidate is claimed to compile or pass tests.
+
+
+## Phase 2 — v2.1 layout and B+ tree recovery
+
+Two additional v2.1 sources were recovered from the generated setup script's here-documents:
+
+- `layout-v2.1.rs.candidate` — complete `src/layout.rs` here-doc, 142 lines.
+- `btree-v2.1.rs.candidate` — complete `src/btree.rs` here-doc, 772 lines after reversing transcript-added Markdown escapes on punctuation. The underlying code was not semantically rewritten.
+
+### Compatibility result: layout
+
+The v2 and v2.1 layout modules are structurally identical after removing comments and whitespace. The v2.1 version omits explanatory comments and has fewer lines, but the normalized Rust tokens match. This supports treating the v2 layout as the same format revision represented in v2.1; it does not by itself prove portability or correctness.
+
+### B+ tree result
+
+The v2.1 B+ tree is a substantially expanded implementation candidate compared with the shorter v2 excerpt. It includes a dynamic block allocator, B+ tree page creation/verification, hierarchy construction, and traversal/readback routines. The recovered here-doc is mechanically de-escaped because the transcript escaped Rust punctuation for Markdown display. That normalization is recorded and must be reviewed before compilation.
+
+### Remaining policy blocker
+
+The policy module is not present as a complete clean here-doc in the recovered setup script. The visible standalone policy blocks end mid-function. The policy candidate remains incomplete; no missing code has been invented.
+
+### Next gates
+
+1. Review the mechanically de-escaped v2.1 B+ tree for transcript damage and compare it against the ingestion and daemon call sites.
+2. Recover the complete policy module from any additional source submission; otherwise record it as a reconstruction task requiring a new implementation, not source recovery.
+3. Recover the matching v2.1 `compression.rs`, `mkfs.rs`, `fsck.rs`, `ingest.rs`, `extract.rs`, and `main.rs` here-docs.
+4. Build a Cargo workspace only after all module APIs are reconciled.
+5. Add golden layout tests and fault-injection recovery tests before treating the filesystem as safe for real data.
+
+No compiler or test execution was performed in this phase.
