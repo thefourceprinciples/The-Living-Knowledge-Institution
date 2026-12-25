@@ -150,3 +150,13 @@ The new module preserves the ingest-facing `DomainPolicy` fields and `evaluate_w
 A focused test harness was added at `implementation/cucfs-v2.1/policy-check/`. Its dependencies are for the isolated policy harness only; there is still no canonical complete CUCFS Cargo manifest. A new workflow obtains source through the GitHub tarball API rather than Git checkout because the repository's SHA-256 Git object format caused the standard checkout action to fail with a client SHA-1/server SHA-256 mismatch.
 
 **Current status:** code and tests authored; latest workflow result must be inspected before claiming parser or unit-test success. The ingest and policy modules are not yet compiled together with the other recovered candidates.
+
+## 12. B+ tree and on-disk layout integration findings
+
+The recovered `btree-v2.1.rs.candidate` has serious reader hazards: unchecked block-to-byte slicing, potentially unaligned `bytemuck::from_bytes`, no cycle/duplicate-page detection, no traversal-depth bound, no leaf-chain verification, and incomplete validation of page headers, unused bytes, key order, and record digests. The candidate also contains a malformed section in `pack_internal_node_page`; it is not a validated Rust module.
+
+A new integration implementation was added at `implementation/cucfs-v2.1/src/btree.rs`. It uses checked image geometry/offsets, unaligned-safe decoding, BLAKE3 page and child-digest checks, strict count/padding/header validation, ordered key checks, bounded traversal, duplicate/cycle rejection, leaf-chain verification, and stalk/RAG record validation. It also replaces the allocator's duplicate-prone free vector with a set and checked contiguous-allocation arithmetic.
+
+The recovered layout candidate has a structural contradiction: `RagEdgeV2` is asserted and consumed as 64 bytes, but its `repr(C)` field ordering produces 72 bytes because the reserved 4-byte field follows an 8-byte-aligned timestamp. The new integration copy reorders the explicit reserved bytes before the timestamp, yielding the 64-byte layout required by the 64-byte B+ tree slot and the 48-byte digest-input boundary. The archived candidate is not changed. This is an integration-format decision that must be reviewed before any production format is frozen.
+
+The isolated harness now compiles `layout.rs`, `btree.rs`, and `policy.rs` together. Latest observed CI: Rust parsing passed and 16 unit tests passed (0 failures). Ingest is syntax-parsed only; the complete module graph is not type-checked. No real volume images, fuzz tests, crash tests, or recovery tests have been run.
