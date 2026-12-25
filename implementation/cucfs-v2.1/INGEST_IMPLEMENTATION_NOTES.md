@@ -86,3 +86,11 @@ New operational modules now complete the current volume lifecycle integration:
 The isolated harness now compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extraction together. The latest successful CI run passed Rust parsing and **36 unit tests plus 1 end-to-end integration test**. The integration test performs format → ingest → fsck → extract and verifies the restored JSON payload.
 
 This is still not a full production filesystem crate. CLI/FUSE wiring, dependency pinning/lockfile, platform-specific crash semantics, concurrent-writer coordination, fuzzing, power-loss testing, and broad corruption-recovery testing remain outstanding. Fsck repair is intentionally limited to superblock copies.
+
+## Complete crate and CLI milestone
+
+A complete crate root now exists at `implementation/cucfs-v2.1/Cargo.toml`, with `src/lib.rs` exposing the eight integration modules and `src/main.rs` providing the CLI. The former `policy-check/` harness has been removed because it is superseded by the actual crate build.
+
+The CLI supports `mkfs`, `ingest`, `fsck`, and `extract` with checked argument parsing and nonzero error exits. The recovered `mount` command is deliberately disabled: the historical FUSE code only lists the root and quarantine directory and has no functional file lookup/read/write implementation. It also contains malformed Rust types and a leaked file descriptor pattern. We will not expose that skeleton as a working mount.
+
+The complete crate CI run passed: 36 library unit tests, 3 CLI parser/guard tests, and 1 end-to-end format → ingest → fsck → extract test. This is a full compile/test of the current operational modules, but not a FUSE implementation or production safety certification. A generated Cargo.lock is now committed. CI tests with `--locked`; dependency refresh is an explicit workflow-dispatch option (`refresh_lockfile=true`) that regenerates and commits the lock on the selected branch.

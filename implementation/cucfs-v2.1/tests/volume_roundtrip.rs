@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use cucfs_v2_1_core_check::{
+use cucfs_v2_1::{
     extract::{extract_from_volume, ExtractOptions},
     fsck::{verify_volume, FsckOptions},
     ingest::{ingest_into_volume, IngestOptions},

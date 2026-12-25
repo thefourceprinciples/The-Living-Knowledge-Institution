@@ -208,3 +208,9 @@ Newly authored operational modules are present at `implementation/cucfs-v2.1/src
 - Compression frames now encode both original and compressed byte lengths and require zero block padding.
 
 The isolated harness compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract together. Latest CI passed **36 unit tests and 1 end-to-end format → ingest → fsck → extract integration test**. CLI/FUSE, dependency pinning, concurrency, crash, fuzz, and broad corruption-recovery gates remain.
+
+### Complete crate and CLI integration
+
+The current operational modules are now exposed through a real crate manifest and library root. The CLI provides mkfs, ingest, fsck, and extract with checked argument parsing. Mount is deliberately disabled because the recovered FUSE daemon is an incomplete directory skeleton, not a working filesystem. The superseded isolated `policy-check/` harness has been removed.
+
+Latest complete-crate CI passed 36 library unit tests, 3 CLI tests, and 1 end-to-end format → ingest → fsck → extract test. A generated Cargo.lock is now committed and CI uses `--locked`. Dependency refresh is explicit through the workflow-dispatch input `refresh_lockfile=true`. FUSE, CLI-to-real-device safety, concurrency, crash, fuzz, and broad corruption-recovery gates remain.

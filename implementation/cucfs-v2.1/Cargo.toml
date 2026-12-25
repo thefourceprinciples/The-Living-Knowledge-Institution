@@ -1,8 +1,16 @@
 [package]
-name = "cucfs-v2-1-core-check"
+name = "cucfs-v2-1"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.75"
 publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "cucfs"
+path = "src/main.rs"
 
 [dependencies]
 blake3 = "1.5"
