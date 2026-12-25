@@ -10,7 +10,6 @@ use cucfs_v2_1::{
     fsck::{verify_volume, FsckOptions},
     ingest::{ingest_into_volume, IngestOptions},
     mkfs::{format_volume, MkfsOptions},
-    layout::BLOCK_SIZE,
 };
 
 const DEFAULT_LABEL: &str = "GARDEN_V2";
@@ -234,5 +233,30 @@ fn main() {
     if let Err(error) = run(&args) {
         eprintln!("Error: {error}\n\n{}", usage());
         std::process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_size_parser_uses_checked_binary_units() {
+        assert_eq!(parse_human_size("16M").unwrap(), 16 * 1024 * 1024);
+        assert_eq!(parse_human_size("2GiB").unwrap(), 2 * 1024 * 1024 * 1024);
+        assert_eq!(parse_human_size("4096").unwrap(), 4096);
+    }
+
+    #[test]
+    fn human_size_parser_rejects_zero_and_overflow() {
+        assert!(parse_human_size("0").is_err());
+        assert!(parse_human_size("18446744073709551615G").is_err());
+        assert!(parse_human_size("not-a-size").is_err());
+    }
+
+    #[test]
+    fn mount_command_fails_closed_until_fuse_is_real() {
+        let args = vec!["cucfs".to_string(), "mount".to_string()];
+        assert!(run(&args).unwrap_err().contains("incomplete placeholder"));
     }
 }
