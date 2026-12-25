@@ -232,6 +232,22 @@ fn audit_stalk(
     if !expected_coherence.is_finite() || (expected_coherence - record.score_c).abs() > 1e-4 {
         report.errors.push(format!("Stalk {} ({uri}) has coherence-product drift", record.stalk_id));
     }
+    let scores = [
+        record.score_o,
+        record.score_e,
+        record.score_h,
+        record.score_x,
+        record.score_c,
+        record.drift_d,
+    ];
+    if !scores.iter().all(|value| value.is_finite())
+        || scores.iter().any(|value| !(0.0..=1.0).contains(value))
+    {
+        report.errors.push(format!(
+            "Stalk {} ({uri}) contains invalid or non-finite scores",
+            record.stalk_id
+        ));
+    }
     if record.rune_stalk_32.iter().any(|rune| !(-1..=1).contains(rune)) {
         report.errors.push(format!("Stalk {} ({uri}) has out-of-range runes", record.stalk_id));
     }
@@ -931,6 +947,60 @@ mod tests {
             "an extent ending immediately before a metadata page must remain valid: {:?}",
             adjacent_report.errors
         );
+
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn non_finite_and_out_of_range_record_scores_fail_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let original = std::fs::read(&target).unwrap();
+
+        // score_c and drift_d are especially important: NaN comparisons can
+        // otherwise evaluate false and bypass the coherence or drift gates.
+        for (field_offset, value) in [
+            (92usize, f32::NAN), // score_c
+            (96usize, f32::NAN), // drift_d
+            (92usize, 1.5f32),   // score_c outside [0, 1]
+        ] {
+            let mut damaged = original.clone();
+            let page_start = 2 * BLOCK_SIZE;
+            let record_start = page_start + 64;
+            damaged[record_start + field_offset..record_start + field_offset + 4]
+                .copy_from_slice(&value.to_ne_bytes());
+
+            let record_digest = blake3::hash(&damaged[record_start..record_start + 224]);
+            damaged[record_start + 224..record_start + 256]
+                .copy_from_slice(record_digest.as_bytes());
+
+            let page_digest = blake3::hash(&damaged[page_start..page_start + 0xFE0]);
+            damaged[page_start + 0xFE0..page_start + BLOCK_SIZE]
+                .copy_from_slice(page_digest.as_bytes());
+
+            let mut primary: SuperblockV2 =
+                bytemuck::pod_read_unaligned(&damaged[BLOCK_SIZE..2 * BLOCK_SIZE]);
+            primary.merkle_root_blake3 = *page_digest.as_bytes();
+            primary.superblock_blake3 = primary.compute_mac();
+            damaged[BLOCK_SIZE..2 * BLOCK_SIZE]
+                .copy_from_slice(bytemuck::bytes_of(&primary));
+            let backup_start = damaged.len() - BLOCK_SIZE;
+            damaged[backup_start..]
+                .copy_from_slice(bytemuck::bytes_of(&primary));
+            std::fs::write(&target, &damaged).unwrap();
+
+            let before = std::fs::read(&target).unwrap();
+            let opts = FsckOptions { target: &target, repair: false, verbose: false };
+            assert!(
+                !verify_volume(&opts).unwrap(),
+                "fsck must reject invalid record score at byte offset {field_offset}"
+            );
+            let after = std::fs::read(&target).unwrap();
+            assert_eq!(
+                after, before,
+                "read-only fsck must not modify a volume with invalid record scores"
+            );
+        }
 
         std::fs::remove_file(target).unwrap();
     }
