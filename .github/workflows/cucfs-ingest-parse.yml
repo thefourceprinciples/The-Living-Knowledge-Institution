@@ -42,6 +42,8 @@ jobs:
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/mkfs.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/fsck.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/extract.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/lib.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/main.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
 
       - name: Run isolated layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract tests
