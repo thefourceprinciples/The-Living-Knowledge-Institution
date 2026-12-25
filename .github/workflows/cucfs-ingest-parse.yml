@@ -40,9 +40,10 @@ jobs:
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/compression.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/btree.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/mkfs.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/fsck.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
 
-      - name: Run isolated layout, B+ tree, policy, compression, ingest, and mkfs tests
+      - name: Run isolated layout, B+ tree, policy, compression, ingest, mkfs, and fsck tests
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           cargo test --manifest-path implementation/cucfs-v2.1/policy-check/Cargo.toml
