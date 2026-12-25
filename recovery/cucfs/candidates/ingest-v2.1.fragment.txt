@@ -1,0 +1,657 @@
+
+
+use std::collections::{HashMap, HashSet};
+
+use std::fs::{self, OpenOptions};
+
+use std::io;
+
+use std::path::{Path, PathBuf};
+
+use std::time::{SystemTime, UNIX\_EPOCH};
+
+use memmap2::MmapMut;
+
+use crate::btree::{
+
+read\_all\_rag\_edges\_from\_btree, read\_all\_stalks\_from\_btree, write\_rag\_btree,
+
+write\_stalk\_btree, DynamicBlockAllocator,
+
+};
+
+use crate::compression::{blocks\_for\_slab, compress\_slab, select\_profile\_for\_uri};
+
+use crate::layout::{
+
+ExtentRun, RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, CODEC\_NONE, EDGE\_ACTIVE,
+
+EDGE\_CROSS\_DIR, EDGE\_HARMONIC\_LOCK, FLAG\_COHERENT\_CLEAN, FLAG\_QUARANTINE\_ALERT,
+
+STALK\_ACTIVE, STALK\_DIRECTORY, STALK\_INVARIANT\_LOCKED, STALK\_QUARANTINED,
+
+};
+
+use crate::policy::{evaluate\_with\_policy, resolve\_policy\_for\_path, POLICY\_FILENAME};
+
+pub struct IngestOptions\<'a\> {
+
+pub target: &'a Path,
+
+pub source: &'a Path,
+
+pub uri\_prefix: Option\<&'a str\>,
+
+pub recursive: bool,
+
+pub lock: bool,
+
+pub min\_rho: f32,
+
+}
+
+fn compute\_rune\_resonance(a: &\[i8; 32\], b: &\[i8; 32\]) \-\> (f32, u16) {
+
+let mut dot: i32 \= 0;
+
+let mut norm\_a\_sq: i32 \= 0;
+
+let mut norm\_b\_sq: i32 \= 0;
+
+let mut shared: u16 \= 0;
+
+for i in 0..32 {
+
+let va \= a\[i\] as i32;
+
+let vb \= b\[i\] as i32;
+
+dot \+= va \* vb;
+
+norm\_a\_sq \+= va \* va;
+
+norm\_b\_sq \+= vb \* vb;
+
+if va \!= 0 && va \== vb {
+
+shared \+= 1;
+
+Here is the remainder of **setup\_cucfs\_v2.sh**, picking up cleanly right inside src/ingest.rs and finishing through src/fsck.rs, src/extract.rs, src/main.rs, tests/v2\_roundtrip.rs, and the cargo test \--release build step. \[1\]
+
+Simply append this block directly onto the end of your existing setup\_cucfs\_v2.sh file: \[1\]
+
+bash
+
+```
+fn sign_rag_edge(edge: &mut RagEdgeV2) {
+    let raw = bytemuck::bytes_of(edge);
+    let mac = blake3::hash(&raw[..0x30]);
+    edge.edge_blake3_128.copy_from_slice(&mac.as_bytes()[..16]);
+}
+
+fn collect_items(
+    src: &Path,
+    prefix: Option<&str>,
+    recursive: bool,
+) -> io::Result<Vec<(bool, Option<PathBuf>, String)>> {
+    let mut items = Vec::new();
+    if src.is_file() {
+        let base_name = src.file_name().and_then(|n| n.to_str()).unwrap_or("unnamed.bin");
+        let dest_uri = match prefix {
+            Some(p) if !p.trim_matches('/').is_empty() => p.trim_matches('/').to_string(),
+            _ => base_name.to_string(),
+        };
+        let parts: Vec<&str> = dest_uri.split('/').collect();
+        if parts.len() > 1 {
+            for depth in 1..parts.len() {
+                items.push((true, None, parts[..depth].join("/")));
+            }
+        }
+        items.push((false, Some(src.to_path_buf()), dest_uri));
+        return Ok(items);
+    }
+
+    if !recursive {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Source is a directory; pass -r / --recursive.",
+        ));
+    }
+
+    let root_prefix = match prefix {
+        Some(p) => p.trim_matches('/').to_string(),
+        None => src.file_name().and_then(|n| n.to_str()).unwrap_or("archive").to_string(),
+    };
+
+    if !root_prefix.is_empty() {
+        let parts: Vec<&str> = root_prefix.split('/').collect();
+        for depth in 1..=parts.len() {
+            items.push((true, None, parts[..depth].join("/")));
+        }
+    }
+
+    fn walk_dir(
+        dir: &Path,
+        base: &Path,
+        root_prefix: &str,
+        out: &mut Vec<(bool, Option<PathBuf>, String)>,
+    ) -> io::Result<()> {
+        let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let name_str = entry.file_name().to_string_lossy().to_string();
+            if name_str.starts_with('.') && name_str != POLICY_FILENAME {
+                continue;
+            }
+            let path = entry.path();
+            let rel = path.strip_prefix(base).unwrap_or(&path);
+            let rel_posix = rel.to_string_lossy().replace('\\', "/");
+            let dest_uri = if root_prefix.is_empty() {
+                rel_posix
+            } else {
+                format!("{}/{}", root_prefix, rel_posix)
+            };
+            if path.is_dir() {
+                out.push((true, None, dest_uri));
+                walk_dir(&path, base, root_prefix, out)?;
+            } else if path.is_file() {
+                out.push((false, Some(path), dest_uri));
+            }
+        }
+        Ok(())
+    }
+
+    walk_dir(src, src, &root_prefix, &mut items)?;
+    Ok(items)
+}
+
+pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
+    let items = collect_items(opts.source, opts.uri_prefix, opts.recursive)?;
+    if items.is_empty() {
+        println!("[WARN] No files or directories found to ingest.");
+        return Ok(());
+    }
+
+    let file = OpenOptions::new().read(true).write(true).open(opts.target)?;
+    let mut mmap = unsafe { MmapMut::map_mut(&file)? };
+    let total_disk_blocks = (mmap.len() / BLOCK_SIZE) as u64;
+    let last_block_off = ((total_disk_blocks - 1) as usize) * BLOCK_SIZE;
+
+    let mut sb: SuperblockV2 = *bytemuck::from_bytes(&mmap[BLOCK_SIZE..BLOCK_SIZE * 2]);
+    if !sb.verify_mac() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Primary Superblock SB_0 invalid."));
+    }
+
+    let prev_sb_blake3 = sb.superblock_blake3;
+
+    let (existing_active, old_active_pages, _) =
+        read_all_stalks_from_btree(&mmap, sb.active_ledger_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let (mut quar_records, old_quar_pages, _) =
+        read_all_stalks_from_btree(&mmap, sb.quarantine_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let (existing_rag, old_rag_pages) =
+        read_all_rag_edges_from_btree(&mmap, sb.rag_index_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let mut high_water = sb.free_space_root.max(6);
+    for &p in old_active_pages.iter().chain(&old_quar_pages).chain(&old_rag_pages) {
+        high_water = high_water.max(p + 1);
+    }
+
+    let mut active_by_uri: HashMap<String, StalkRecordV2> = HashMap::new();
+    let mut max_stalk_id: u64 = 0;
+
+    for rec in existing_active {
+        max_stalk_id = max_stalk_id.max(rec.stalk_id);
+        if rec.byte_length > 0 && (rec.stalk_flags & STALK_DIRECTORY) == 0 {
+            let end_blk = rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+            high_water = high_water.max(end_blk);
+        }
+        let u = std::str::from_utf8(&rec.name_or_uri)
+            .unwrap_or("")
+            .trim_end_matches('\0')
+            .to_string();
+        active_by_uri.insert(u, rec);
+    }
+
+    for rec in &quar_records {
+        max_stalk_id = max_stalk_id.max(rec.stalk_id);
+        if rec.byte_length > 0 {
+            let end_blk = rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+            high_water = high_water.max(end_blk);
+        }
+    }
+
+    let mut alloc = DynamicBlockAllocator::new(total_disk_blocks, high_water);
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos() as u64;
+
+    let mut ingested_files = 0usize;
+    let mut quarantined_files = 0usize;
+    let mut created_dirs = 0usize;
+    let mut total_raw_bytes = 0u64;
+    let mut total_stored_bytes = 0u64;
+    let mut updated_stalks: Vec<StalkRecordV2> = Vec::new();
+
+    for (is_dir, local_opt, dest_uri) in items {
+        if dest_uri.len() > 55 {
+            continue;
+        }
+        let mut uri_buf = [0u8; 56];
+        uri_buf[..dest_uri.len()].copy_from_slice(dest_uri.as_bytes());
+
+        if is_dir {
+            if active_by_uri.contains_key(&dest_uri) {
+                continue;
+            }
+            max_stalk_id += 1;
+            let runes = [1i8; 32];
+            let mut dir_rec = StalkRecordV2 {
+                stalk_id: max_stalk_id,
+                parent_stalk_id: 0,
+                created_ns: now_ns,
+                modified_ns: now_ns,
+                byte_length: 0,
+                primary_extent: ExtentRun {
+                    logical_offset: 0,
+                    physical_block: 0,
+                    block_count: 0,
+                    flags: 0,
+                    codec: CODEC_NONE,
+                },
+                overflow_extent_blk: 0,
+                stalk_flags: STALK_ACTIVE | STALK_DIRECTORY,
+                aperture_state: 10000,
+                score_o: 1.0,
+                score_e: 1.0,
+                score_h: 1.0,
+                score_x: 1.0,
+                score_c: 1.0,
+                drift_d: 0.0,
+                lsh_band_sig: StalkRecordV2::compute_lsh_sig(&runes),
+                rune_stalk_32: runes,
+                payload_blake3: *blake3::hash(b"").as_bytes(),
+                name_or_uri: uri_buf,
+                record_blake3: [0u8; 32],
+            };
+            dir_rec.record_blake3 = dir_rec.compute_mac();
+            active_by_uri.insert(dest_uri, dir_rec);
+            created_dirs += 1;
+            continue;
+        }
+
+        let local_path = local_opt.unwrap();
+        let payload = fs::read(&local_path)?;
+
+        let parent_id = if let Some(prev) = active_by_uri.get(&dest_uri) {
+            if (prev.stalk_flags & STALK_INVARIANT_LOCKED) != 0 {
+                continue;
+            }
+            prev.stalk_id
+        } else {
+            0
+        };
+
+        let is_policy_file = local_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n == POLICY_FILENAME)
+            .unwrap_or(false);
+
+        let policy = resolve_policy_for_path(&local_path, opts.source, sb.drift_gate_max);
+        let outcome = evaluate_with_policy(&dest_uri, &payload, &policy);
+        let (score_o, score_e, score_h, score_x) = outcome.scores;
+        let score_c = score_o * score_e * score_h * score_x;
+        let margin = (score_c * sb.k_compat) - sb.lambda_cost;
+
+        let passed_gate = (outcome.drift_d <= policy.drift_gate_max) && (margin > 0.0);
+
+        if !passed_gate {
+            println!(
+                "  [POLICY QUARANTINE] '{}' | Policy='{}' | D={:.4} (max={:.3}) | {}",
+                dest_uri, policy.policy_name, outcome.drift_d, policy.drift_gate_max, outcome.diagnostic
+            );
+        }
+
+        let profile = select_profile_for_uri(&dest_uri, &payload);
+        let compressed = compress_slab(&payload, profile)?;
+        let blocks_needed = blocks_for_slab(compressed.data.len());
+        let phys_block = alloc.alloc_contiguous(blocks_needed as u64)?;
+
+        let write_off = (phys_block as usize) * BLOCK_SIZE;
+        let total_alloc_bytes = (blocks_needed as usize) * BLOCK_SIZE;
+        mmap[write_off..write_off + total_alloc_bytes].fill(0);
+        mmap[write_off..write_off + compressed.data.len()].copy_from_slice(&compressed.data);
+
+        total_raw_bytes += payload.len() as u64;
+        total_stored_bytes += compressed.data.len() as u64;
+
+        let should_lock = opts.lock || policy.auto_lock_on_pass || is_policy_file;
+
+        max_stalk_id += 1;
+        let mut stalk = StalkRecordV2 {
+            stalk_id: max_stalk_id,
+            parent_stalk_id: parent_id,
+            created_ns: now_ns,
+            modified_ns: now_ns,
+            byte_length: payload.len() as u64,
+            primary_extent: ExtentRun {
+                logical_offset: 0,
+                physical_block: phys_block,
+                block_count: blocks_needed,
+                flags: 0x01,
+                codec: compressed.codec,
+            },
+            overflow_extent_blk: 0,
+            stalk_flags: if passed_gate {
+```
+
+Use code with caution.
+
+STALK\_ACTIVE \| if should\_lock { STALK\_INVARIANT\_LOCKED } else { 0 }
+
+} else {
+
+STALK\_ACTIVE \| STALK\_QUARANTINED
+
+},
+
+aperture\_state: if passed\_gate { 10000 } else { 2500 },
+
+score\_o,
+
+score\_e,
+
+score\_h,
+
+score\_x,
+
+score\_c,
+
+drift\_d: outcome.drift\_d,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(\&outcome.runes),
+
+rune\_stalk\_32: outcome.runes,
+
+payload\_blake3: outcome.payload\_blake3,
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: \[0u8; 32\],
+
+};
+
+stalk.record\_blake3 \= stalk.compute\_mac();
+
+if passed\_gate {
+
+active\_by\_uri.insert(dest\_uri, stalk);
+
+updated\_stalks.push(stalk);
+
+ingested\_files \+= 1;
+
+} else {
+
+quar\_records.push(stalk);
+
+quarantined\_files \+= 1;
+
+}
+
+}
+
+let mut sorted\_active: Vec \= active\_by\_uri.into\_values().collect();
+
+sorted\_active.sort\_by\_key(\|r\| r.stalk\_id);
+
+quar\_records.sort\_by\_key(\|r\| r.stalk\_id);
+
+let new\_epoch \= sb.generation\_epoch \+ 1;
+
+let (new\_active\_root, new\_merkle) \=
+
+write\_stalk\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&sorted\_active)?;
+
+let (new\_quar\_root, \_) \=
+
+write\_stalk\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&quar\_records)?;
+
+let updated\_ids: HashSet \= updated\_stalks.iter().map(\|s\| s.stalk\_id).collect();
+
+let mut max\_edge\_id: u64 \= 0;
+
+let mut rag\_edges: Vec \= Vec::new();
+
+for edge in existing\_rag {
+
+if edge.edge\_id \> 0 && (edge.edge\_flags & EDGE\_ACTIVE) \!= 0 {
+
+max\_edge\_id \= max\_edge\_id.max(edge.edge\_id);
+
+if \!updated\_ids.contains(\&edge.src\_stalk\_id) && \!updated\_ids.contains(\&edge.dst\_stalk\_id) {
+
+rag\_edges.push(edge);
+
+}
+
+}
+
+}
+
+let active\_files: Vec\<\&StalkRecordV2\> \= sorted\_active
+
+.iter()
+
+.filter(\|r\| (r.stalk\_flags & STALK\_DIRECTORY) \== 0\)
+
+.collect();
+
+let mut seen\_pairs: HashSet\<(u64, u64)\> \= rag\_edges
+
+.iter()
+
+.map(\|e\| (e.src\_stalk\_id.min(e.dst\_stalk\_id), e.src\_stalk\_id.max(e.dst\_stalk\_id)))
+
+.collect();
+
+let mut new\_rag\_links \= 0usize;
+
+for src in \&updated\_stalks {
+
+let src\_uri \= std::str::from\_utf8(\&src.name\_or\_uri).unwrap\_or("").trim\_end\_matches('\\0');
+
+let src\_dir \= src\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+for peer in \&active\_files {
+
+if peer.stalk\_id \== src.stalk\_id {
+
+continue;
+
+}
+
+let pair \= (src.stalk\_id.min(peer.stalk\_id), src.stalk\_id.max(peer.stalk\_id));
+
+if seen\_pairs.contains(\&pair) {
+
+continue;
+
+}
+
+let (rho, shared) \= compute\_rune\_resonance(\&src.rune\_stalk\_32, \&peer.rune\_stalk\_32);
+
+if rho \>= opts.min\_rho {
+
+let peer\_uri \= std::str::from\_utf8(\&peer.name\_or\_uri).unwrap\_or("").trim\_end\_matches('\\0');
+
+let peer\_dir \= peer\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+let mut e\_flags \= EDGE\_ACTIVE;
+
+if rho \>= 0.90 {
+
+e\_flags \|= EDGE\_HARMONIC\_LOCK;
+
+}
+
+if src\_dir \!= peer\_dir {
+
+e\_flags \|= EDGE\_CROSS\_DIR;
+
+}
+
+max\_edge\_id \+= 1;
+
+let mut edge \= RagEdgeV2 {
+
+edge\_id: max\_edge\_id,
+
+src\_stalk\_id: src.stalk\_id,
+
+dst\_stalk\_id: peer.stalk\_id,
+
+resonance\_weight: rho,
+
+phase\_delta: ((src.score\_c \- peer.score\_c).abs() \* 10000.0).round() / 10000.0,
+
+edge\_flags: e\_flags,
+
+shared\_runes: shared,
+
+created\_ns: now\_ns,
+
+reserved\_zero: \[0u8; 4\],
+
+edge\_blake3\_128: \[0u8; 16\],
+
+};
+
+sign\_rag\_edge(\&mut edge);
+
+rag\_edges.push(edge);
+
+seen\_pairs.insert(pair);
+
+new\_rag\_links \+= 1;
+
+}
+
+}
+
+}
+
+rag\_edges.sort\_by\_key(\|e\| e.edge\_id);
+
+let (new\_rag\_root, \_) \= write\_rag\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&rag\_edges)?;
+
+for old\_blk in old\_active\_pages
+
+.into\_iter()
+
+.chain(old\_quar\_pages)
+
+.chain(old\_rag\_pages)
+
+{
+
+alloc.free\_block(old\_blk);
+
+}
+
+let total\_records \= sorted\_active.len() \+ quar\_records.len();
+
+let avg\_c \= if total\_records \== 0 {
+
+1.0
+
+} else {
+
+sorted\_active
+
+.iter()
+
+.chain(quar\_records.iter())
+
+.map(\|r\| r.score\_c)
+
+.sum::()
+
+/ (total\_records as f32)
+
+};
+
+sb.prev\_sb\_blake3 \= prev\_sb\_blake3;
+
+sb.generation\_epoch \= new\_epoch;
+
+sb.active\_ledger\_root \= new\_active\_root;
+
+sb.quarantine\_root \= new\_quar\_root;
+
+sb.rag\_index\_root \= new\_rag\_root;
+
+sb.free\_space\_root \= alloc.next\_unallocated;
+
+sb.free\_blocks \= alloc.free\_count();
+
+sb.global\_coherence \= (avg\_c \* 10000.0).round() / 10000.0;
+
+sb.quarantined\_count \= quar\_records.len() as u32;
+
+sb.state\_flags \= if sb.quarantined\_count \> 0 {
+
+FLAG\_QUARANTINE\_ALERT
+
+} else {
+
+FLAG\_COHERENT\_CLEAN
+
+};
+
+sb.merkle\_root\_blake3 \= new\_merkle;
+
+sb.superblock\_blake3 \= sb.compute\_mac();
+
+let sb\_bytes \= \*bytemuck::bytes\_of(\&sb);
+
+mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\].copy\_from\_slice(\&sb\_bytes);
+
+mmap.flush()?;
+
+mmap\[last\_block\_off..last\_block\_off \+ BLOCK\_SIZE\].copy\_from\_slice(\&sb\_bytes);
+
+mmap.flush()?;
+
+let ratio\_pct \= if total\_raw\_bytes \> 0 {
+
+100.0 \* (1.0 \- (total\_stored\_bytes as f64) / (total\_raw\_bytes as f64))
+
+} else {
+
+0.0
+
+};
+
+println\!("\[INGEST V2.1 COMPLETE\] Target='{:?}' \| Epoch={}", opts.target, sb.generation\_epoch);
+
+println\!(" Directories Added : {}", created\_dirs);
+
+println\!(" Coherent Files : {} \| Quarantined Files: {}", ingested\_files, quarantined\_files);
+
+println\!(" B+ Tree Roots : Active={}, Quarantine={}, RAG={}", new\_active\_root, new\_quar\_root, new\_rag\_root);
+
+println\!(" Slab Compression : {} B raw \-\> {} B stored ({:.1}% saved)", total\_raw\_bytes, total\_stored\_bytes, ratio\_pct);
+
+println\!(" RAG Links Formed : {} (rho \>= {:.2})", new\_rag\_links, opts.min\_rho);
+
+Ok(())
+
+}
+

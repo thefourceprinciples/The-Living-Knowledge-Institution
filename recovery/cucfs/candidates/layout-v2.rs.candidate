@@ -1,0 +1,153 @@
+use bytemuck::{Pod, Zeroable};
+
+pub const BLOCK_SIZE: usize = 4096;
+pub const MAGIC_V2: [u8; 8] = *b"CUCFS\x02\x00\x00";
+
+// Superblock state flags
+pub const FLAG_COHERENT_CLEAN: u32 = 0x01;
+pub const FLAG_ACTIVE_MOUNT: u32 = 0x02;
+pub const FLAG_QUARANTINE_ALERT: u32 = 0x04;
+pub const FLAG_RO_APERTURE_LOCK: u32 = 0x08;
+
+// Stalk flags
+pub const STALK_ACTIVE: u16 = 0x01;
+pub const STALK_INVARIANT_LOCKED: u16 = 0x02;
+pub const STALK_QUARANTINED: u16 = 0x04;
+pub const STALK_APERTURE_STAGED: u16 = 0x08;
+pub const STALK_DIRECTORY: u16 = 0x10;
+
+// Compression codec IDs
+pub const CODEC_NONE: u16 = 0;
+pub const CODEC_LZ4: u16 = 1;
+pub const CODEC_ZSTD: u16 = 2;
+
+// RAG Edge flags
+pub const EDGE_ACTIVE: u16 = 0x01;
+pub const EDGE_HARMONIC_LOCK: u16 = 0x02;
+pub const EDGE_CROSS_DIR: u16 = 0x04;
+
+/// 4096-byte Primary & Backup Superblock (SB_0 at Block 1, SB_1 at Last Block)
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct SuperblockV2 {
+    pub magic: [u8; 8],               // 0x000: "CUCFS\x02\x00\x00"
+    pub volume_uuid: [u8; 16],        // 0x008: RFC 4122 UUID
+    pub volume_label: [u8; 16],       // 0x018: UTF-8 null-padded label
+    pub block_size: u32,              // 0x028: 4096
+    pub state_flags: u32,             // 0x02C: Volume health & lock flags
+    pub generation_epoch: u64,        // 0x030: Monotonic CoW transaction counter
+    pub total_blocks: u64,            // 0x038: Total 4 KiB blocks on device
+    pub free_blocks: u64,             // 0x040: Available 4 KiB blocks
+    pub active_ledger_root: u64,      // 0x048: B+ Tree root block for active Stalks
+    pub quarantine_root: u64,         // 0x050: B+ Tree root block for quarantined Stalks
+    pub rag_index_root: u64,          // 0x058: LSH B+ Tree root block for RAG edges
+    pub free_space_root: u64,         // 0x060: B+ Tree root block for sharded extent allocator
+    pub drift_gate_max: f32,          // 0x068: Default 0.150
+    pub aperture_c_open: f32,         // 0x06C: Default 0.850
+    pub aperture_c_hold: f32,         // 0x070: Default 0.700
+    pub k_compat: f32,                // 0x074: Compliance constant K_compat
+    pub lambda_cost: f32,             // 0x078: Normalized constraint cost lambda
+    pub global_coherence: f32,        // 0x07C: Volume-wide aggregate C
+    pub bekenstein_horizon: f32,      // 0x080: Active context horizon H(t)
+    pub quarantined_count: u32,       // 0x084: Count of isolated records
+    pub merkle_root_blake3: [u8; 32], // 0x088: 256-bit BLAKE3 Merkle root of active ledger
+    pub prev_sb_blake3: [u8; 32],     // 0x0A8: 256-bit BLAKE3 hash of epoch - 1 superblock
+    pub reserved_zero: [u8; 3864],    // 0x0C8..0xFDF: Zero-padded expansion space
+    pub superblock_blake3: [u8; 32],  // 0xFE0..0xFFF: 256-bit BLAKE3 MAC of bytes 0x000..0xFDF
+}
+
+const _: () = assert!(std::mem::size_of::<SuperblockV2>() == BLOCK_SIZE);
+
+/// 24-byte Contiguous Extent Run Descriptor (supports multi-GB video/game files)
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct ExtentRun {
+    pub logical_offset: u64, // Byte offset within virtual file
+    pub physical_block: u64, // Starting 4 KiB block on NVMe/USB device
+    pub block_count: u32,    // Number of contiguous 4 KiB blocks
+    pub flags: u16,          // Extent flags (0x01 = Written, 0x02 = Unwritten/Preallocated)
+    pub codec: u16,          // CODEC_NONE, CODEC_LZ4, or CODEC_ZSTD
+}
+
+const _: () = assert!(std::mem::size_of::<ExtentRun>() == 24);
+
+/// 256-byte B+ Tree Leaf Stalk Record (16 records per 4 KiB page)
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct StalkRecordV2 {
+    pub stalk_id: u64,             // 0x00: Unique monotonically increasing ID
+    pub parent_stalk_id: u64,      // 0x08: Copy-on-Write parent lineage pointer
+    pub created_ns: u64,           // 0x10: UTC creation timestamp (ns)
+    pub modified_ns: u64,          // 0x18: UTC last coherent commit timestamp (ns)
+    pub byte_length: u64,          // 0x20: Logical file size in bytes
+    pub primary_extent: ExtentRun, // 0x28..0x3F: Inline 24-byte primary extent run
+    pub overflow_extent_blk: u64,  // 0x40: Block pointer for fragmented multi-extent files (0 if single run)
+    pub stalk_flags: u16,          // 0x48: STALK_ACTIVE | STALK_INVARIANT_LOCKED | STALK_QUARANTINED | STALK_DIRECTORY
+    pub aperture_state: u16,       // 0x4A: Fixed-point aperture a(t) in [0, 10000]
+    pub score_o: f32,              // 0x4C: Origin Integrity (O)
+    pub score_e: f32,              // 0x50: Expression Fidelity (E)
+    pub score_h: f32,              // 0x54: Historical Continuity (H)
+    pub score_x: f32,              // 0x58: Resonance Stability (X)
+    pub score_c: f32,              // 0x5C: Multiplicative Coherence C = O * E * H * X
+    pub drift_d: f32,              // 0x60: Measured boundary drift D(t)
+    pub lsh_band_sig: u32,         // 0x64: Packed 32-bit LSH signature for O(1) RAG bucket lookup
+    pub rune_stalk_32: [i8; 32],   // 0x68..0x87: Signed 32-rune state vector [-1, 0, +1]^32
+    pub payload_blake3: [u8; 32],  // 0x88..0xA7: 256-bit SIMD BLAKE3 digest of payload
+    pub name_or_uri: [u8; 56],     // 0xA8..0xDF: UTF-8 relative path / URI
+    pub record_blake3: [u8; 32],   // 0xE0..0xFF: 256-bit BLAKE3 MAC of bytes 0x00..0xDF
+}
+
+const _: () = assert!(std::mem::size_of::<StalkRecordV2>() == 256);
+
+/// 64-byte Resonance Adjacency Graph (RAG) Binary Edge (64 edges per 4 KiB page)
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct RagEdgeV2 {
+    pub edge_id: u64,           // 0x00: Monotonic edge ID
+    pub src_stalk_id: u64,      // 0x08: Source Stalk ID
+    pub dst_stalk_id: u64,      // 0x10: Target Stalk ID
+    pub resonance_weight: f32,  // 0x18: Signed normalized inner product rho in [-1.0, 1.0]
+    pub phase_delta: f32,       // 0x1C: Boundary phase gradient |C_src - C_dst|
+    pub edge_flags: u16,        // 0x20: EDGE_ACTIVE | EDGE_HARMONIC_LOCK | EDGE_CROSS_DIR
+    pub shared_runes: u16,      // 0x22: Matching non-zero rune positions (0..32)
+    pub created_ns: u64,        // 0x24: UTC edge creation timestamp (ns)
+    pub reserved_zero: [u8; 4], // 0x2C..0x2F: Alignment padding
+    pub edge_blake3_128: [u8; 16], // 0x30..0x3F: 128-bit truncated BLAKE3 MAC of bytes 0x00..0x2F
+}
+
+const _: () = assert!(std::mem::size_of::<RagEdgeV2>() == 64);
+
+impl SuperblockV2 {
+    /// Compute 256-bit BLAKE3 checksum over bytes 0x000..0xFDF
+    pub fn compute_mac(&self) -> [u8; 32] {
+        let raw = bytemuck::bytes_of(self);
+        *blake3::hash(&raw[..0xFE0]).as_bytes()
+    }
+
+    pub fn verify_mac(&self) -> bool {
+        self.magic == MAGIC_V2 && self.superblock_blake3 == self.compute_mac()
+    }
+}
+
+impl StalkRecordV2 {
+    /// Compute 256-bit BLAKE3 checksum over bytes 0x00..0xDF
+    pub fn compute_mac(&self) -> [u8; 32] {
+        let raw = bytemuck::bytes_of(self);
+        *blake3::hash(&raw[..0xE0]).as_bytes()
+    }
+
+    pub fn verify_mac(&self) -> bool {
+        self.record_blake3 == self.compute_mac()
+    }
+
+    /// Pack 32 signed runes [-1, 0, +1] into a compact 32-bit LSH sign signature
+    pub fn compute_lsh_sig(runes: &[i8; 32]) -> u32 {
+        let mut sig: u32 = 0;
+        for (i, &r) in runes.iter().enumerate() {
+            if r > 0 {
+                sig |= 1u32 << i;
+            }
+        }
+        sig
+    }
+}

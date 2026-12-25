@@ -1,0 +1,417 @@
+mod btree;
+
+mod compression;
+
+mod extract;
+
+mod fsck;
+
+mod ingest;
+
+mod layout;
+
+mod mkfs;
+
+mod policy;
+
+use std::env;
+
+use std::ffi::OsStr;
+
+use std::fs::OpenOptions;
+
+use std::os::fd::AsRawFd;
+
+use std::path::Path;
+
+use std::sync::Arc;
+
+use std::time::{Duration, UNIX\_EPOCH};
+
+use fuser::{
+
+FileAttr, FileType, Filesystem, MountOption, ReplyAttr, ReplyDirectory, ReplyEntry,
+
+ReplyOpen, Request,
+
+};
+
+use memmap2::MmapMut;
+
+use crate::extract::{extract\_from\_volume, ExtractOptions};
+
+use crate::fsck::{verify\_volume, FsckOptions};
+
+use crate::ingest::{ingest\_into\_volume, IngestOptions};
+
+use crate::layout::{SuperblockV2, BLOCK\_SIZE};
+
+use crate::mkfs::{format\_volume, MkfsOptions};
+
+const TTL: Duration = Duration::from\_secs(1);
+
+struct CucfsV2Daemon {
+
+backing\_fd: i32,
+
+\_mmap: MmapMut,
+
+}
+
+impl CucfsV2Daemon {
+
+fn open\_volume(image\_path: &Path) -> std::io::Result {
+
+let file = OpenOptions::new().read(true).write(true).open(image\_path)?;
+
+let backing\_fd = file.as\_raw\_fd();
+
+let mmap = unsafe { MmapMut::map\_mut(&file)? };
+
+if mmap.len() < BLOCK\_SIZE * 16 {
+
+return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Image too small"));
+
+}
+
+let sb: &SuperblockV2 = bytemuck::from\_bytes(&mmap[BLOCK\_SIZE..BLOCK\_SIZE * 2]);
+
+if !sb.verify\_mac() {
+
+eprintln!("[WARN] Primary Superblock SB\_0 failed BLAKE3 MAC check.");
+
+} else {
+
+println!(
+
+"[CUCFS v2.1] Verified Superblock | Epoch={} | Global C={:.4}",
+
+sb.generation\_epoch, sb.global\_coherence
+
+);
+
+}
+
+std::mem::forget(file);
+
+Ok(Self { backing\_fd, \_mmap: mmap })
+
+}
+
+fn root\_attr(&self) -> FileAttr {
+
+FileAttr {
+
+ino: 1,
+
+size: BLOCK\_SIZE as u64,
+
+blocks: 1,
+
+atime: UNIX\_EPOCH,
+
+mtime: UNIX\_EPOCH,
+
+ctime: UNIX\_EPOCH,
+
+crtime: UNIX\_EPOCH,
+
+kind: FileType::Directory,
+
+perm: 0o755,
+
+nlink: 2,
+
+uid: unsafe { libc::geteuid() },
+
+gid: unsafe { libc::getegid() },
+
+rdev: 0,
+
+blksize: BLOCK\_SIZE as u32,
+
+flags: 0,
+
+}
+
+}
+
+}
+
+impl Filesystem for CucfsV2Daemon {
+
+fn lookup(&mut self, *req: &Request<'*>, parent: u64, name: &OsStr, reply: ReplyEntry) {
+
+if parent == 1 && name == "quarantine" {
+
+let mut attr = self.root\_attr();
+
+attr.ino = 2;
+
+reply.entry(&TTL, &attr, 0);
+
+return;
+
+}
+
+reply.error(libc::ENOENT);
+
+}
+
+fn getattr(&mut self, *req: &Request<'*>, ino: u64, \_fh: Option, reply: ReplyAttr) {
+
+match ino {
+
+1 | 2 => {
+
+let mut attr = self.root\_attr();
+
+attr.ino = ino;
+
+reply.attr(&TTL, &attr);
+
+}
+
+\_ => reply.error(libc::ENOENT),
+
+}
+
+}
+
+fn readdir(&mut self, *req: &Request<'*>, ino: u64, \_fh: u64, offset: i64, mut reply: ReplyDirectory) {
+
+if ino != 1 && ino != 2 {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+let mut entries = vec![(ino, FileType::Directory, "."), (1, FileType::Directory, "..")];
+
+if ino == 1 {
+
+entries.push((2, FileType::Directory, "quarantine"));
+
+}
+
+for (i, (entry\_ino, kind, name)) in entries.into\_iter().enumerate().skip(offset as usize) {
+
+if reply.add(entry\_ino, (i + 1) as i64, kind, name) {
+
+break;
+
+}
+
+}
+
+reply.ok();
+
+}
+
+fn open(&mut self, *req: &Request<'*>, \_ino: u64, \_flags: i32, reply: ReplyOpen) {
+
+let \_ = Arc::new(self.backing\_fd);
+
+reply.opened(0, 0);
+
+}
+
+}
+
+fn parse\_human\_size(s: &str) -> Result<u64, String> {
+
+let trimmed = s.trim().to\_uppercase();
+
+let (num\_part, mult) = if let Some(prefix) = trimmed.strip\_suffix('G') {
+
+(prefix, 1024\_u64.pow(3))
+
+} else if let Some(prefix) = trimmed.strip\_suffix('M') {
+
+(prefix, 1024\_u64.pow(2))
+
+} else if let Some(prefix) = trimmed.strip\_suffix('K') {
+
+(prefix, 1024\_u64)
+
+} else {
+
+(trimmed.as\_str(), 1\_u64)
+
+};
+
+num\_part
+
+.parse::()
+
+.map(|n| n * mult)
+
+.map\_err(|e| format!("Invalid size '{}': {}", s, e))
+
+}
+
+fn main() {
+
+let args: Vec = env::args().collect();
+
+if args.len() < 2 {
+
+eprintln!("Usage: {} <mkfs|ingest|extract|fsck|mount> ...", args[0]);
+
+std::process::exit(1);
+
+}
+
+match args[1].as\_str() {
+
+"mkfs" => {
+
+let target = Path::new(&args[2]);
+
+let size\_bytes = args.get(3).map(|s| parse\_human\_size(s).expect("Invalid size"));
+
+let label = args.get(4).map(|s| s.as\_str()).unwrap\_or("GARDEN\_V2");
+
+let opts = MkfsOptions {
+
+target,
+
+size\_bytes,
+
+label,
+
+drift\_gate\_max: 0.150,
+
+aperture\_c\_open: 0.850,
+
+aperture\_c\_hold: 0.700,
+
+k\_compat: 1.000,
+
+lambda\_cost: 0.100,
+
+};
+
+format\_volume(&opts).expect("mkfs\_v2 failed");
+
+}
+
+"ingest" => {
+
+let target = Path::new(&args[2]);
+
+let source = Path::new(&args[3]);
+
+let recursive = args.iter().any(|a| a == "-r" || a == "--recursive");
+
+let lock = args.iter().any(|a| a == "--lock");
+
+let uri\_prefix = args.iter().skip(4).find(|a| !a.starts\_with('-')).map(|s| s.as\_str());
+
+let opts = IngestOptions {
+
+target,
+
+source,
+
+uri\_prefix,
+
+recursive,
+
+lock,
+
+min\_rho: 0.75,
+
+};
+
+ingest\_into\_volume(&opts).expect("ingest\_v2 failed");
+
+}
+
+"extract" => {
+
+let target = Path::new(&args[2]);
+
+let out\_dir = Path::new(&args[3]);
+
+let include\_quarantine = args.iter().any(|a| a == "--include-quarantine");
+
+let verbose = args.iter().any(|a| a == "-v" || a == "--verbose");
+
+let prefix = args.iter().skip(4).find(|a| !a.starts\_with('-')).map(|s| s.as\_str());
+
+let opts = ExtractOptions {
+
+target,
+
+out\_dir,
+
+prefix,
+
+include\_quarantine,
+
+verbose,
+
+};
+
+std::process::exit(if extract\_from\_volume(&opts).unwrap\_or(false) { 0 } else { 1 });
+
+}
+
+"fsck" => {
+
+let target = Path::new(&args[2]);
+
+let repair = args.iter().any(|a| a == "--repair");
+
+let verbose = args.iter().any(|a| a == "-v" || a == "--verbose");
+
+let opts = FsckOptions {
+
+target,
+
+repair,
+
+verbose,
+
+};
+
+std::process::exit(if verify\_volume(&opts).unwrap\_or(false) { 0 } else { 1 });
+
+}
+
+"mount" => {
+
+let image\_path = Path::new(&args[2]);
+
+let mountpoint = Path::new(&args[3]);
+
+let daemon = CucfsV2Daemon::open\_volume(image\_path).expect("Open failed");
+
+let options = vec![
+
+MountOption::FSName("cucfs-v2".to\_string()),
+
+MountOption::DefaultPermissions,
+
+MountOption::Custom("passthrough".to\_string()),
+
+];
+
+fuser::mount2(daemon, mountpoint, &options).expect("Mount failed");
+
+}
+
+other => {
+
+eprintln!("Unknown subcommand '{}'", other);
+
+std::process::exit(1);
+
+}
+
+}
+
+}

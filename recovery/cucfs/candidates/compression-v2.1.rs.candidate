@@ -1,0 +1,239 @@
+use std::io;
+
+use crate::layout::{BLOCK\_SIZE, CODEC\_LZ4, CODEC\_NONE, CODEC\_ZSTD};
+
+pub const SLAB\_SIZE: usize = 64 * 1024;
+
+const MIN\_SAVINGS\_NUMERATOR: usize = 7;
+
+const MIN\_SAVINGS\_DENOMINATOR: usize = 8;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+
+pub enum CompressionProfile {
+
+Disabled,
+
+GamingLz4,
+
+ArchiveZstd { level: i32 },
+
+}
+
+#[derive(Debug)]
+
+pub struct CompressedSlab {
+
+pub codec: u16,
+
+pub original\_len: u32,
+
+pub data: Vec,
+
+}
+
+pub fn is\_precompressed\_magic(header: &[u8]) -> bool {
+
+if header.len() < 4 {
+
+return false;
+
+}
+
+if header.starts\_with(&[0x28, 0xB5, 0x2F, 0xFD])
+
+|| header.starts\_with(&[0x04, 0x22, 0x4D, 0x18])
+
+|| header.starts\_with(&[0x1A, 0x45, 0xDF, 0xA3])
+
+|| header.starts\_with(b"PK\x03\x04")
+
+|| header.starts\_with(&[0x89, b'P', b'N', b'G'])
+
+{
+
+return true;
+
+}
+
+if header.len() >= 8 && &header[4..8] == b"ftyp" {
+
+return true;
+
+}
+
+false
+
+}
+
+pub fn select\_profile\_for\_uri(uri: &str, header: &[u8]) -> CompressionProfile {
+
+if is\_precompressed\_magic(header) {
+
+return CompressionProfile::Disabled;
+
+}
+
+let lower = uri.to\_ascii\_lowercase();
+
+if lower.ends\_with(".mp4")
+
+|| lower.ends\_with(".mkv")
+
+|| lower.ends\_with(".webm")
+
+|| lower.ends\_with(".zst")
+
+|| lower.ends\_with(".lz4")
+
+|| lower.ends\_with(".png")
+
+|| lower.ends\_with(".jpg")
+
+|| lower.ends\_with(".jpeg")
+
+{
+
+CompressionProfile::Disabled
+
+} else if lower.ends\_with(".pak")
+
+|| lower.ends\_with(".nca")
+
+|| lower.ends\_with(".dds")
+
+|| lower.ends\_with(".bin")
+
+|| lower.ends\_with(".asset")
+
+|| lower.ends\_with(".mesh")
+
+{
+
+CompressionProfile::GamingLz4
+
+} else {
+
+CompressionProfile::ArchiveZstd { level: 3 }
+
+}
+
+}
+
+pub fn compress\_slab(raw: &[u8], profile: CompressionProfile) -> io::Result {
+
+let orig\_len = raw.len();
+
+if orig\_len == 0 || profile == CompressionProfile::Disabled || is\_precompressed\_magic(raw) {
+
+return Ok(CompressedSlab {
+
+codec: CODEC\_NONE,
+
+original\_len: orig\_len as u32,
+
+data: raw.to\_vec(),
+
+});
+
+}
+
+let (codec, compressed\_body) = match profile {
+
+CompressionProfile::Disabled => unreachable!(),
+
+CompressionProfile::GamingLz4 => (CODEC\_LZ4, lz4\_flex::compress\_prepend\_size(raw)),
+
+CompressionProfile::ArchiveZstd { level } => {
+
+let body = zstd::bulk::compress(raw, level)?;
+
+let mut framed = Vec::with\_capacity(4 + body.len());
+
+framed.extend\_from\_slice(&(orig\_len as u32).to\_le\_bytes());
+
+framed.extend\_from\_slice(&body);
+
+(CODEC\_ZSTD, framed)
+
+}
+
+};
+
+let threshold = (orig\_len * MIN\_SAVINGS\_NUMERATOR) / MIN\_SAVINGS\_DENOMINATOR;
+
+if compressed\_body.len() < threshold {
+
+Ok(CompressedSlab {
+
+codec,
+
+original\_len: orig\_len as u32,
+
+data: compressed\_body,
+
+})
+
+} else {
+
+Ok(CompressedSlab {
+
+codec: CODEC\_NONE,
+
+original\_len: orig\_len as u32,
+
+data: raw.to\_vec(),
+
+})
+
+}
+
+}
+
+pub fn decompress\_slab(stored: &[u8], codec: u16, expected\_len: usize) -> io::Result<Vec> {
+
+match codec {
+
+CODEC\_NONE => {
+
+let end = expected\_len.min(stored.len());
+
+Ok(stored[..end].to\_vec())
+
+}
+
+CODEC\_LZ4 => lz4\_flex::decompress\_size\_prepended(stored)
+
+.map\_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("LZ4 decode error: {}", e))),
+
+CODEC\_ZSTD => {
+
+if stored.len() < 4 {
+
+return Err(io::Error::new(io::ErrorKind::InvalidData, "Truncated Zstd slab header"));
+
+}
+
+let orig\_len = u32::from\_le\_bytes([stored[0], stored[1], stored[2], stored[3]]) as usize;
+
+zstd::bulk::decompress(&stored[4..], orig\_len.max(expected\_len))
+
+}
+
+unknown => Err(io::Error::new(
+
+io::ErrorKind::InvalidInput,
+
+format!("Unsupported ExtentRun compression codec: {}", unknown),
+
+)),
+
+}
+
+}
+
+pub fn blocks\_for\_slab(compressed\_len: usize) -> u32 {
+
+compressed\_len.max(1).div\_ceil(BLOCK\_SIZE) as u32
+
+}
