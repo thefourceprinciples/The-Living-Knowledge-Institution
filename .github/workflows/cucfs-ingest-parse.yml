@@ -16,8 +16,10 @@ jobs:
   rust-source-parse:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out implementation branch
         uses: actions/checkout@v4
+        with:
+          ref: cucfs/recover-v2-1-modules
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Parse newly authored ingest source
