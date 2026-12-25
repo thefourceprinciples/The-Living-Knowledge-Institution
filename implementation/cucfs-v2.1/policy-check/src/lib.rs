@@ -12,3 +12,6 @@ pub mod policy;
 
 #[path = "../../src/ingest.rs"]
 pub mod ingest;
+
+#[path = "../../src/mkfs.rs"]
+pub mod mkfs;
