@@ -56,3 +56,21 @@ New integration files now accompany the ingest implementation:
 The isolated harness now compiles the integration layout, B+ tree, and policy modules together and runs their unit tests. The latest observed CI run passed Rust parsing for the source files and **16 unit tests (0 failures)**. This does not compile `ingest.rs` against the full module set; it only parses ingest syntax. It is not a full filesystem build or runtime safety test.
 
 Remaining integration gaps: compression and ingest modules are not yet compiled together; the recovered mkfs/fsck/extract modules remain unintegrated; no canonical full-crate manifest or pinned dependency lockfile exists; no image-level or crash-injection tests have run.
+
+## Genesis formatter and fixed-root compatibility
+
+A new formatter now exists at `src/mkfs.rs`. It validates size alignment, volume label and policy parameters; rejects symlink/non-regular targets; requires explicit `overwrite_existing` for existing images; writes a complete genesis image to a same-directory temporary file; syncs it; and publishes it by rename.
+
+The formatter establishes the on-disk genesis layout:
+- block 0: zero page;
+- block 1: primary superblock;
+- blocks 2, 3, 4: active, quarantine, and RAG root pages;
+- block 5: genesis payload;
+- block 6 onward: fresh allocation region;
+- final block: backup superblock.
+
+The B+ tree integration was updated accordingly. Tree pages may occupy blocks 2-4 as genesis roots and may reclaim those pages after copy-on-write root replacement. Block 5 remains reserved for genesis payload. Fresh allocation still begins at block 6.
+
+The isolated harness now includes mkfs and tests the actual genesis image: primary superblock digest, all three fixed roots, genesis record, root digest, overwrite refusal, and size-alignment rejection. Latest observed CI on the pre-cleanup formatter commit passed source parsing and **25 tests (0 failures)**. A follow-up commit only removes unused local return values and must receive its own CI confirmation.
+
+This still does not compile or exercise fsck/extract/CLI/FUSE, and it is not a full filesystem safety validation.
