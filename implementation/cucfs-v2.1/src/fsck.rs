@@ -208,6 +208,35 @@ fn record_uri(record: &StalkRecordV2) -> Result<&str, String> {
     Ok(uri)
 }
 
+fn rag_edge_modifier_flags_valid(
+    edge: &RagEdgeV2,
+    source: &StalkRecordV2,
+    destination: &StalkRecordV2,
+) -> bool {
+    if (source.stalk_flags & STALK_DIRECTORY) != 0
+        || (destination.stalk_flags & STALK_DIRECTORY) != 0
+    {
+        return false;
+    }
+    let (Ok(source_uri), Ok(destination_uri)) = (record_uri(source), record_uri(destination)) else {
+        return false;
+    };
+    let source_dir = source_uri.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
+    let destination_dir = destination_uri
+        .rsplit_once('/')
+        .map(|(dir, _)| dir)
+        .unwrap_or("");
+
+    let mut expected = 0;
+    if edge.resonance_weight >= 0.90 {
+        expected |= EDGE_HARMONIC_LOCK;
+    }
+    if source_dir != destination_dir {
+        expected |= EDGE_CROSS_DIR;
+    }
+    (edge.edge_flags & (EDGE_HARMONIC_LOCK | EDGE_CROSS_DIR)) == expected
+}
+
 fn audit_stalk(
     image: &[u8],
     total_blocks: u64,
@@ -493,6 +522,7 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
                 let (rho, shared) = rune_resonance(&source.rune_stalk_32, &destination.rune_stalk_32);
                 valid &= (rho - edge.resonance_weight).abs() <= 1e-3;
                 valid &= shared == edge.shared_runes;
+                valid &= rag_edge_modifier_flags_valid(edge, source, destination);
                 let phase = (source.score_c - destination.score_c).abs();
                 valid &= (phase - edge.phase_delta).abs() <= 1e-3;
             }
@@ -1123,6 +1153,53 @@ mod tests {
             "read-only fsck must not modify a volume with unsupported inactive-edge flags"
         );
         std::fs::remove_file(target).unwrap();
+    }
+
+
+    fn set_test_uri(record: &mut StalkRecordV2, uri: &str) {
+        record.name_or_uri = [0; 56];
+        record.name_or_uri[..uri.len()].copy_from_slice(uri.as_bytes());
+    }
+
+    #[test]
+    fn harmonic_lock_flag_matches_ingest_resonance_threshold() {
+        let mut source = StalkRecordV2::zeroed();
+        let mut destination = StalkRecordV2::zeroed();
+        set_test_uri(&mut source, "/docs/source.txt");
+        set_test_uri(&mut destination, "/docs/destination.txt");
+        let mut edge = RagEdgeV2::zeroed();
+        edge.resonance_weight = 0.95;
+        edge.edge_flags = EDGE_ACTIVE | EDGE_HARMONIC_LOCK;
+        assert!(rag_edge_modifier_flags_valid(&edge, &source, &destination));
+        edge.edge_flags = EDGE_ACTIVE;
+        assert!(!rag_edge_modifier_flags_valid(&edge, &source, &destination));
+    }
+
+    #[test]
+    fn cross_directory_flag_matches_uri_parent_directories() {
+        let mut source = StalkRecordV2::zeroed();
+        let mut destination = StalkRecordV2::zeroed();
+        set_test_uri(&mut source, "/docs/source.txt");
+        set_test_uri(&mut destination, "/archive/destination.txt");
+        let mut edge = RagEdgeV2::zeroed();
+        edge.resonance_weight = 0.85;
+        edge.edge_flags = EDGE_ACTIVE | EDGE_CROSS_DIR;
+        assert!(rag_edge_modifier_flags_valid(&edge, &source, &destination));
+        edge.edge_flags = EDGE_ACTIVE;
+        assert!(!rag_edge_modifier_flags_valid(&edge, &source, &destination));
+    }
+
+    #[test]
+    fn active_rag_edges_cannot_reference_directory_records() {
+        let mut source = StalkRecordV2::zeroed();
+        let mut destination = StalkRecordV2::zeroed();
+        set_test_uri(&mut source, "/docs/source.txt");
+        set_test_uri(&mut destination, "/docs/folder");
+        destination.stalk_flags = STALK_DIRECTORY;
+        let mut edge = RagEdgeV2::zeroed();
+        edge.resonance_weight = 0.95;
+        edge.edge_flags = EDGE_ACTIVE | EDGE_HARMONIC_LOCK;
+        assert!(!rag_edge_modifier_flags_valid(&edge, &source, &destination));
     }
 
     #[test]
