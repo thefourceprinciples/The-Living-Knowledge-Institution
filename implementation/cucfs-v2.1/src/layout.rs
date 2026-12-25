@@ -108,8 +108,10 @@ pub struct RagEdgeV2 {
     pub phase_delta: f32,
     pub edge_flags: u16,
     pub shared_runes: u16,
-    pub created_ns: u64,
+    // Explicitly occupies bytes 36..40; avoids implicit C alignment padding.
     pub reserved_zero: [u8; 4],
+    pub created_ns: u64,
+    // Digest covers bytes 0..48 and occupies bytes 48..64.
     pub edge_blake3_128: [u8; 16],
 }
 
