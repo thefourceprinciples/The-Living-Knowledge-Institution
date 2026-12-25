@@ -15,3 +15,6 @@ pub mod ingest;
 
 #[path = "../../src/mkfs.rs"]
 pub mod mkfs;
+
+#[path = "../../src/fsck.rs"]
+pub mod fsck;
