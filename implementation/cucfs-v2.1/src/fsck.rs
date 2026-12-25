@@ -175,6 +175,10 @@ fn choose_superblock(image: &[u8]) -> Result<SuperblockChoice, String> {
     }
 }
 
+pub(crate) fn selected_superblock(image: &[u8]) -> Result<SuperblockV2, String> {
+    Ok(choose_superblock(image)?.selected)
+}
+
 fn rune_resonance(a: &[i8; 32], b: &[i8; 32]) -> (f32, u16) {
     let mut dot = 0i32;
     let mut norm_a = 0i32;
