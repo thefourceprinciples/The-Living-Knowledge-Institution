@@ -74,3 +74,15 @@ The B+ tree integration was updated accordingly. Tree pages may occupy blocks 2-
 The isolated harness now includes mkfs and tests the actual genesis image: primary superblock digest, all three fixed roots, genesis record, root digest, overwrite refusal, and size-alignment rejection. Latest observed CI on the pre-cleanup formatter commit passed source parsing and **25 tests (0 failures)**. A follow-up commit only removes unused local return values and must receive its own CI confirmation.
 
 This still does not compile or exercise fsck/extract/CLI/FUSE, and it is not a full filesystem safety validation.
+
+## Fsck, extraction, and end-to-end volume lifecycle
+
+New operational modules now complete the current volume lifecycle integration:
+
+- `src/fsck.rs`: read-only verification uses a read-only `Mmap`; repair mode uses a writable mapping only when explicitly requested. It validates both superblock copies and their generation chain, can mirror a valid superblock to a damaged/stale copy, verifies active/quarantine/RAG trees, audits records and payload extents, and checks RAG endpoints/resonance. Repair is limited to superblock replica reconciliation; it does not repair damaged data, B+ tree pages, or payload extents.
+- `src/extract.rs`: validates superblocks and all three trees, checks active/quarantine state and payload digests, rejects traversal and symlinked output components, preserves quarantine-relative paths, and refuses to overwrite existing files. It stages each extracted file and publishes it using a same-directory hard link, so an existing destination is not replaced.
+- `src/compression.rs`: compressed extents now carry an explicit frame containing original length and compressed length. Decoders verify exact payload size and require all remaining block padding to be zero. This resolves the fact that extent metadata stores allocated block count and original payload length but not compressed byte length.
+
+The isolated harness now compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extraction together. The latest successful CI run passed Rust parsing and **36 unit tests plus 1 end-to-end integration test**. The integration test performs format → ingest → fsck → extract and verifies the restored JSON payload.
+
+This is still not a full production filesystem crate. CLI/FUSE wiring, dependency pinning/lockfile, platform-specific crash semantics, concurrent-writer coordination, fuzzing, power-loss testing, and broad corruption-recovery testing remain outstanding. Fsck repair is intentionally limited to superblock copies.
