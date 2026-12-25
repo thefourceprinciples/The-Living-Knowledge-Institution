@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 
 use memmap2::Mmap;
 
-use crate::btree::read_all_stalks_from_btree;
+use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
 use crate::compression::decompress_slab;
 use crate::fsck::selected_superblock;
 use crate::layout::{
@@ -180,7 +180,7 @@ fn restore_payload(
 
 fn write_new_file(path: &Path, parent: &Path, payload: &[u8], locked: bool) -> io::Result<()> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let result = (|| {
+    let result: io::Result<()> = (|| {
         file.write_all(payload)?;
         file.sync_all()?;
         if locked {
@@ -226,15 +226,35 @@ pub fn extract_from_volume(opts: &ExtractOptions<'_>) -> io::Result<bool> {
     let (quarantine, quarantine_pages, _) =
         read_all_stalks_from_btree(&mmap, superblock.quarantine_root, total_blocks)
             .map_err(invalid_data)?;
+    let (_rag_edges, rag_pages) =
+        read_all_rag_edges_from_btree(&mmap, superblock.rag_index_root, total_blocks)
+            .map_err(invalid_data)?;
 
     let mut tree_pages: HashSet<u64> = active_pages.into_iter().collect();
     tree_pages.extend(quarantine_pages);
+    tree_pages.extend(rag_pages);
 
     let mut records: Vec<(bool, StalkRecordV2)> = Vec::new();
+    let mut seen_stalk_ids = HashSet::new();
     for record in active {
+        if !seen_stalk_ids.insert(record.stalk_id) {
+            return Err(invalid_data(format!("Duplicate stalk ID {} across active/quarantine trees", record.stalk_id)));
+        }
+        if (record.stalk_flags & STALK_QUARANTINED) != 0
+            || record.drift_d > superblock.drift_gate_max
+            || record.score_c * superblock.k_compat <= superblock.lambda_cost
+        {
+            return Err(invalid_data(format!("Active stalk {} violates quarantine or persistence policy", record.stalk_id)));
+        }
         records.push((false, record));
     }
     for record in quarantine {
+        if !seen_stalk_ids.insert(record.stalk_id) {
+            return Err(invalid_data(format!("Duplicate stalk ID {} across active/quarantine trees", record.stalk_id)));
+        }
+        if (record.stalk_flags & STALK_QUARANTINED) == 0 {
+            return Err(invalid_data(format!("Quarantine stalk {} lacks quarantine flag", record.stalk_id)));
+        }
         records.push((true, record));
     }
     records.sort_by_key(|(is_quarantine, record)| {
