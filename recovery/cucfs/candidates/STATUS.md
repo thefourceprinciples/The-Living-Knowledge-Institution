@@ -144,3 +144,12 @@ A separate v2.1 conversation submission titled "Updated `src/ingest.rs` (Policy-
 The earlier v2 ingest block also terminates mid-expression. The bootstrap-script rendition is longer but contains an inserted continuation instruction and embedded Markdown fence. The three records corroborate the intended ingest responsibilities but do not provide a clean complete source file. No missing tail has been reconstructed.
 
 **Decision:** ingest remains the sole major source-module gap in the recovered v2.1 module set. A future implementation must either recover a complete source submission or be clearly labeled a new, independently authored implementation with new provenance.
+
+
+## Phase 4 — static interface audit
+
+Added `recovery/cucfs/INTERFACE_AUDIT.md` documenting the candidate dependency graph, public API surface, normalization correction, and build/safety blockers.
+
+The initial extraction left some escaped underscores in Rust identifiers. This was corrected mechanically across the eight v2.1 Rust candidates. Remaining backslashes are legitimate Rust string/byte escapes. A static text scan found no Markdown fences, transcript phrases, escaped identifiers, TODO/FIXME markers, or `unimplemented!` markers; one ellipsis token in `main` requires manual inspection. This is not a Rust parser or compilation result.
+
+The interface audit confirms a hard compile blocker: `main.rs` imports `crate::ingest::{ingest_into_volume, IngestOptions}`, but only incomplete ingest fragments have been recovered. No crate manifest or compile/test evidence is established. See the audit for required next gates.
