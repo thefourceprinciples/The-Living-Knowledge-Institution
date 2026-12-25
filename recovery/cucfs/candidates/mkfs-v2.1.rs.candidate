@@ -1,0 +1,307 @@
+use std::fs::{File, OpenOptions};
+
+use std::io::{self, Seek, SeekFrom, Write};
+
+use std::path::Path;
+
+use std::time::{SystemTime, UNIX\_EPOCH};
+
+use bytemuck::Zeroable;
+
+use uuid::Uuid;
+
+use crate::btree::{pack\_rag\_leaf\_page, pack\_stalk\_leaf\_page};
+
+use crate::layout::{
+
+ExtentRun, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, CODEC\_NONE, FLAG\_COHERENT\_CLEAN,
+
+MAGIC\_V2, STALK\_ACTIVE, STALK\_INVARIANT\_LOCKED,
+
+};
+
+pub struct MkfsOptions<'a> {
+
+pub target: &'a Path,
+
+pub size\_bytes: Option,
+
+pub label: &'a str,
+
+pub drift\_gate\_max: f32,
+
+pub aperture\_c\_open: f32,
+
+pub aperture\_c\_hold: f32,
+
+pub k\_compat: f32,
+
+pub lambda\_cost: f32,
+
+}
+
+pub fn format\_volume(opts: &MkfsOptions<'\_>) -> io::Result<()> {
+
+let mut file: File = if opts.target.exists() {
+
+OpenOptions::new().read(true).write(true).open(opts.target)?
+
+} else {
+
+let sz = opts.size\_bytes.ok\_or\_else(|| {
+
+io::Error::new(io::ErrorKind::InvalidInput, "Specify size (e.g., 64M or 1G)")
+
+})?;
+
+let f = OpenOptions::new()
+
+.read(true)
+
+.write(true)
+
+.create(true)
+
+.truncate(true)
+
+.open(opts.target)?;
+
+f.set\_len(sz)?;
+
+f
+
+};
+
+let total\_bytes = match opts.size\_bytes {
+
+Some(sz) => {
+
+if file.metadata()?.is\_file() {
+
+file.set\_len(sz)?;
+
+}
+
+sz
+
+}
+
+None => file.seek(SeekFrom::End(0))?,
+
+};
+
+let total\_blocks = total\_bytes / (BLOCK\_SIZE as u64);
+
+if total\_blocks < 16 {
+
+return Err(io::Error::new(io::ErrorKind::InvalidInput, "Minimum 16 blocks required"));
+
+}
+
+let active\_ledger\_root: u64 = 2;
+
+let quarantine\_root: u64 = 3;
+
+let rag\_index\_root: u64 = 4;
+
+let genesis\_data\_block: u64 = 5;
+
+let next\_free\_block: u64 = 6;
+
+let backup\_sb\_block: u64 = total\_blocks - 1;
+
+let free\_blocks: u64 = backup\_sb\_block - next\_free\_block;
+
+let now\_ns = SystemTime::now()
+
+.duration\_since(UNIX\_EPOCH)
+
+.unwrap\_or\_default()
+
+.as\_nanos() as u64;
+
+let vol\_uuid = Uuid::new\_v4();
+
+let mut label\_buf = [0u8; 16];
+
+let copy\_len = opts.label.len().min(15);
+
+label\_buf[..copy\_len].copy\_from\_slice(&opts.label.as\_bytes()[..copy\_len]);
+
+let genesis\_text = format!(
+
+"CUCFS\_V2\_GENESIS|UUID={}|LABEL={}|EPOCH=1|C=1.0000\n",
+
+vol\_uuid, opts.label
+
+);
+
+let genesis\_bytes = genesis\_text.as\_bytes();
+
+let payload\_blake3 = *blake3::hash(genesis\_bytes).as\_bytes();
+
+let mut genesis\_data\_page = [0u8; BLOCK\_SIZE];
+
+genesis\_data\_page[..genesis\_bytes.len()].copy\_from\_slice(genesis\_bytes);
+
+let upright\_runes = [1i8; 32];
+
+let mut uri\_buf = [0u8; 56];
+
+uri\_buf[..11].copy\_from\_slice(b"genesis.cuc");
+
+let mut genesis\_stalk = StalkRecordV2 {
+
+stalk\_id: 1,
+
+parent\_stalk\_id: 0,
+
+created\_ns: now\_ns,
+
+modified\_ns: now\_ns,
+
+byte\_length: genesis\_bytes.len() as u64,
+
+primary\_extent: ExtentRun {
+
+logical\_offset: 0,
+
+physical\_block: genesis\_data\_block,
+
+block\_count: 1,
+
+flags: 0x01,
+
+codec: CODEC\_NONE,
+
+},
+
+overflow\_extent\_blk: 0,
+
+stalk\_flags: STALK\_ACTIVE | STALK\_INVARIANT\_LOCKED,
+
+aperture\_state: 10000,
+
+score\_o: 1.0,
+
+score\_e: 1.0,
+
+score\_h: 1.0,
+
+score\_x: 1.0,
+
+score\_c: 1.0,
+
+drift\_d: 0.0,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(&upright\_runes),
+
+rune\_stalk\_32: upright\_runes,
+
+payload\_blake3,
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: [0u8; 32],
+
+};
+
+genesis\_stalk.record\_blake3 = genesis\_stalk.compute\_mac();
+
+let (active\_root\_page, merkle\_root\_blake3) =
+
+pack\_stalk\_leaf\_page(active\_ledger\_root, 1, 0, 0, &[genesis\_stalk])?;
+
+let (quar\_root\_page, \_) = pack\_stalk\_leaf\_page(quarantine\_root, 1, 0, 0, &[])?;
+
+let (rag\_root\_page, \_) = pack\_rag\_leaf\_page(rag\_index\_root, 1, 0, 0, &[])?;
+
+let horizon\_bound = (free\_blocks.max(1) as f32).ln();
+
+let mut sb = SuperblockV2::zeroed();
+
+sb.magic = MAGIC\_V2;
+
+sb.volume\_uuid = *vol\_uuid.as\_bytes();
+
+sb.volume\_label = label\_buf;
+
+sb.block\_size = BLOCK\_SIZE as u32;
+
+sb.state\_flags = FLAG\_COHERENT\_CLEAN;
+
+sb.generation\_epoch = 1;
+
+sb.total\_blocks = total\_blocks;
+
+sb.free\_blocks = free\_blocks;
+
+sb.active\_ledger\_root = active\_ledger\_root;
+
+sb.quarantine\_root = quarantine\_root;
+
+sb.rag\_index\_root = rag\_index\_root;
+
+sb.free\_space\_root = next\_free\_block;
+
+sb.drift\_gate\_max = opts.drift\_gate\_max;
+
+sb.aperture\_c\_open = opts.aperture\_c\_open;
+
+sb.aperture\_c\_hold = opts.aperture\_c\_hold;
+
+sb.k\_compat = opts.k\_compat;
+
+sb.lambda\_cost = opts.lambda\_cost;
+
+sb.global\_coherence = 1.0;
+
+sb.bekenstein\_horizon = horizon\_bound;
+
+sb.quarantined\_count = 0;
+
+sb.merkle\_root\_blake3 = merkle\_root\_blake3;
+
+sb.prev\_sb\_blake3 = [0u8; 32];
+
+sb.superblock\_blake3 = sb.compute\_mac();
+
+let zero\_page = [0u8; BLOCK\_SIZE];
+
+file.seek(SeekFrom::Start(0))?;
+
+file.write\_all(&zero\_page)?;
+
+file.seek(SeekFrom::Start(active\_ledger\_root * BLOCK\_SIZE as u64))?;
+
+file.write\_all(&active\_root\_page)?;
+
+file.write\_all(&quar\_root\_page)?;
+
+file.write\_all(&rag\_root\_page)?;
+
+file.write\_all(&genesis\_data\_page)?;
+
+let sb\_raw = bytemuck::bytes\_of(&sb);
+
+file.seek(SeekFrom::Start(1 * BLOCK\_SIZE as u64))?;
+
+file.write\_all(sb\_raw)?;
+
+file.sync\_all()?;
+
+file.seek(SeekFrom::Start(backup\_sb\_block * BLOCK\_SIZE as u64))?;
+
+file.write\_all(sb\_raw)?;
+
+file.sync\_all()?;
+
+println!("[OK] Formatted '{:?}' as CUCFS v2.1 (Dynamic CoW B+ Tree + BLAKE3)", opts.target);
+
+println!(" Volume Label : {} | UUID: {}", opts.label, vol\_uuid);
+
+println!(" Merkle Root : {}", blake3::Hash::from(merkle\_root\_blake3).to\_hex());
+
+Ok(())
+
+}
