@@ -791,14 +791,31 @@ mod tests {
     }
 
     #[test]
-    fn allocator_rejects_reserved_and_duplicate_free_blocks() {
+    fn allocator_reclaims_genesis_tree_pages_but_not_genesis_data() {
         let mut allocator = DynamicBlockAllocator::new(32, 6);
         allocator.free_block(2);
+        allocator.free_block(5);
         let first = allocator.alloc_block().unwrap();
-        assert_eq!(first, 6);
+        assert_eq!(first, 2);
         allocator.free_block(first);
         allocator.free_block(first);
         assert_eq!(allocator.alloc_block().unwrap(), first);
+        assert_eq!(allocator.alloc_block().unwrap(), 6);
+    }
+
+    #[test]
+    fn reserved_genesis_tree_roots_are_readable() {
+        let mut image = empty_image(32);
+        let (active, _) = pack_stalk_leaf_page(2, 1, 0, 0, &[]).unwrap();
+        let (quarantine, _) = pack_stalk_leaf_page(3, 1, 0, 0, &[]).unwrap();
+        let (rag, _) = pack_rag_leaf_page(4, 1, 0, 0, &[]).unwrap();
+        image[2 * BLOCK_SIZE..3 * BLOCK_SIZE].copy_from_slice(&active);
+        image[3 * BLOCK_SIZE..4 * BLOCK_SIZE].copy_from_slice(&quarantine);
+        image[4 * BLOCK_SIZE..5 * BLOCK_SIZE].copy_from_slice(&rag);
+
+        assert!(read_all_stalks_from_btree(&image, 2, 32).unwrap().0.is_empty());
+        assert!(read_all_stalks_from_btree(&image, 3, 32).unwrap().0.is_empty());
+        assert!(read_all_rag_edges_from_btree(&image, 4, 32).unwrap().0.is_empty());
     }
 
     #[test]
