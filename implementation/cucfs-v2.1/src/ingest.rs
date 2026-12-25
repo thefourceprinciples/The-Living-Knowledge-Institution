@@ -735,6 +735,9 @@ pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
         let local_path = item
             .local_path
             .ok_or_else(|| invalid_data("File ingestion item is missing its source path"))?;
+        if local_path == target {
+            return Err(invalid_input("The target volume may not also be an ingestion source"));
+        }
         if canonical_source.is_dir() && !local_path.starts_with(&canonical_source) {
             return Err(invalid_input("File path escaped source root"));
         }
