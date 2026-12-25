@@ -1,0 +1,8981 @@
+To make **CUCFS** useful across different industries—from AI data pipelines and game studios to medical imaging and DevOps—we can add **Directory-Scoped Pluggable Scoring Policies (.cucfs\_policy.json \+ Trait/Plugin Evaluators)**.
+
+Instead of applying one generic UTF-8 and entropy formula to every file on the drive, each subdirectory can declare its own **Domain Coherence Policy**. When a file is saved or ingested into that directory, the drift gate automatically loads the nearest .cucfs\_policy.json (walking up parent folders to the root) and runs the matching domain validator.
+
+---
+
+1\. How Domain-Specific Policies Work Across Industries
+
+| Industry / Folder Example | Policy Type (evaluator) | What the Drift Gate Checks Before Commit | What Gets Quarantined |
+| ----- | ----- | ----- | ----- |
+| **AI & Data Engineering** (/almanac/seeds/) | json\_schema | Valid JSON syntax, required keys (seed\_id, status), non-empty arrays, and allowed value ranges. | Truncated JSON files, missing ID fields, or NaN/null schema violations. |
+| **Game Dev & Media Studios** (/assets/textures/) | media\_header | Valid file magic headers (PNG, DDS, MP4, WAV), minimum resolution/byte bounds, and non-zero footer markers. | Half-exported textures, zero-byte renders, or corrupted asset headers. |
+| **Software & DevOps** (/protocols/kernels/) | code\_syntax | Balanced brackets/braces, valid UTF-8, no conflict markers (\<\<\<\<\<\<\< HEAD), or external linter exit code (python3 \-m py\_compile / rustfmt \--check). | Files with unresolved Git merge conflicts or syntax errors. |
+| **Healthcare / Compliance** (/records/telemetry/) | csv\_tabular | Consistent column count across every row, valid header row, and no null-byte corruption. | Malformed CSV exports with shifted or missing columns. |
+
+1\. How Domain-Specific Policies Work Across Industries
+
+Export to Sheets
+
+---
+
+2\. Policy File Format (.cucfs\_policy.json)
+
+A .cucfs\_policy.json file placed inside any folder (and automatically sealed with STALK\_INVARIANT\_LOCKED so untrusted scripts cannot weaken the folder's rules) defines how (O, E, H, X) and D(t) are computed for that subtree:
+
+json
+
+```
+{
+  "policy_id": "almanac-json-strict-v1",
+  "evaluator": "json_schema",
+  "drift_gate_max": 0.120,
+  "required_json_keys": ["seed_id", "domain", "status"],
+  "min_bytes": 16,
+  "max_bytes": 10485760,
+  "auto_lock_on_pass": false
+}
+```
+
+Use code with caution.
+
+---
+
+3\. Drop-In Rust Trait & Evaluator Engine (src/policy.rs for cucfs-v2)
+
+Here is a clean, zero-dependency **src/policy.rs** module for your **CUCFS v2** Rust crate. It implements a modular CoherenceEvaluator trait with built-in evaluators for **JsonStructureEvaluator**, **MediaAssetEvaluator**, **CsvTabularEvaluator**, and **DefaultEntropyEvaluator**, plus an optional external CLI linter hook:
+
+rust
+
+```
+use std::path::Path;
+use std::process::Command;
+
+use crate::compression::is_precompressed_magic;
+
+#[derive(Clone, Debug)]
+pub struct DomainPolicy {
+    pub policy_name: String,
+    pub evaluator: String,
+    pub drift_gate_max: f32,
+    pub required_keys: Vec<String>,
+    pub min_bytes: usize,
+    pub linter_cmd: Option<String>,
+}
+
+impl Default for DomainPolicy {
+    fn default() -> Self {
+        Self {
+            policy_name: "default-universal".to_string(),
+            evaluator: "auto".to_string(),
+            drift_gate_max: 0.150,
+            required_keys: Vec::new(),
+            min_bytes: 1,
+            linter_cmd: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct EvaluationOutcome {
+    pub scores: (f32, f32, f32, f32), // (O, E, H, X)
+    pub drift_d: f32,
+    pub runes: [i8; 32],
+    pub payload_blake3: [u8; 32],
+    pub diagnostic: String,
+}
+
+/// Pluggable trait for domain-specific CUC coherence and drift evaluation
+pub trait CoherenceEvaluator {
+    fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome;
+}
+
+/// 1. JSON Schema & Key Structure Evaluator (AI Knowledge Bases, APIs, Configs)
+pub struct JsonStructureEvaluator;
+
+impl CoherenceEvaluator for JsonStructureEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t.trim(),
+            Err(_) => {
+                return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON file");
+            }
+        };
+
+        // Structural JSON check: balanced braces/brackets and non-empty object/array
+        let valid_enclosure = (text.starts_with('{') && text.ends_with('}'))
+            || (text.starts_with('[') && text.ends_with(']'));
+        let balanced = check_balanced_delimiters(text);
+
+        if !valid_enclosure || !balanced || text.len() < policy.min_bytes {
+            return build_outcome(
+                (0.65, 0.55, 1.0, 0.85),
+                0.310,
+                digest,
+                "Malformed JSON enclosure or unbalanced braces",
+            );
+        }
+
+        // Verify all required schema keys are present
+        let mut missing_keys = Vec::new();
+        for key in &policy.required_keys {
+            let needle = format!("\"{}\"", key);
+            if !text.contains(&needle) {
+                missing_keys.push(key.as_str());
+            }
+        }
+
+        if !missing_keys.is_empty() {
+            let penalty = (missing_keys.len() as f32) * 0.15;
+            let score_x = (1.0 - penalty).max(0.40);
+            let drift = (0.18 + penalty * 0.5).min(1.0);
+            return build_outcome(
+                (0.95, 0.90, 1.0, score_x),
+                drift,
+                digest,
+                &format!("Missing required JSON keys: {:?}", missing_keys),
+            );
+        }
+
+        build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
+    }
+}
+
+/// 2. Media & Gaming Asset Header Evaluator (Textures, Audio, Video, .pak Archives)
+pub struct MediaAssetEvaluator;
+
+impl CoherenceEvaluator for MediaAssetEvaluator {
+    fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        if payload.len() < policy.min_bytes.max(16) {
+            return build_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
+        }
+
+        let lower = uri.to_ascii_lowercase();
+        let header_ok = is_precompressed_magic(payload)
+            || payload.starts_with(b"DDS ")
+            || payload.starts_with(b"RIFF")
+            || payload.starts_with(b"OggS")
+            || lower.ends_with(".pak")
+            || lower.ends_with(".nca");
+
+        if !header_ok {
+            return build_outcome(
+                (0.60, 0.70, 1.0, 0.80),
+                0.280,
+                digest,
+                "Unrecognized or corrupted media magic signature",
+            );
+        }
+
+        // Check for trailing null-byte truncation flood in last 64 bytes
+        let tail = &payload[payload.len().saturating_sub(64)..];
+        let zero_tail = tail.iter().all(|&b| b == 0);
+        if zero_tail && payload.len() > 4096 {
+            return build_outcome(
+                (0.75, 0.72, 1.0, 0.85),
+                0.210,
+                digest,
+                "Suspected incomplete render (all-zero trailing block)",
+            );
+        }
+
+        build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
+    }
+}
+
+/// 3. Tabular CSV / Telemetry Integrity Evaluator (Sensor Logs, Financial/Medical Exports)
+pub struct CsvTabularEvaluator;
+
+impl CoherenceEvaluator for CsvTabularEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], _policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t,
+            Err(_) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
+        };
+
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+        let header = match lines.next() {
+            Some(h) => h,
+            None => return build_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
+        };
+
+        let expected_cols = header.split(',').count();
+        if expected_cols < 2 {
+            return build_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
+        }
+
+        let mut bad_rows = 0usize;
+        let mut total_rows = 0usize;
+        for row in lines {
+            total_rows += 1;
+            if row.split(',').count() != expected_cols {
+                bad_rows += 1;
+            }
+        }
+
+        if bad_rows > 0 {
+            let err_ratio = (bad_rows as f32) / (total_rows.max(1) as f32);
+            let drift = (0.16 + err_ratio * 0.5).min(1.0);
+            return build_outcome(
+                (0.80, 0.70, 1.0, 0.75),
+                drift,
+                digest,
+                &format!("CSV column mismatch in {}/{} rows", bad_rows, total_rows),
+            );
+        }
+
+        build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
+    }
+}
+
+/// 4. Source Code & Merge-Conflict Guard Evaluator
+pub struct CodeSyntaxEvaluator;
+
+impl CoherenceEvaluator for CodeSyntaxEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], _policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t,
+            Err(_) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source file"),
+        };
+
+        // Reject unresolved Git merge conflict markers immediately
+        if text.contains("<<<<<<< ") || text.contains("=======\n") || text.contains(">>>>>>> ") {
+            return build_outcome(
+                (0.50, 0.60, 1.0, 0.50),
+                0.480,
+                digest,
+                "Unresolved Git merge conflict markers detected",
+            );
+        }
+
+        if !check_balanced_delimiters(text) {
+            return build_outcome(
+                (0.85, 0.75, 1.0, 0.75),
+                0.195,
+                digest,
+                "Unbalanced braces/parentheses in code file",
+            );
+        }
+
+        build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
+    }
+}
+
+/// Dispatch evaluation to the matching domain plugin (plus optional external CLI linter)
+pub fn evaluate_with_policy(uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+    let lower = uri.to_ascii_lowercase();
+    let mode = if policy.evaluator == "auto" {
+        if lower.ends_with(".json") {
+            "json_schema"
+        } else if lower.ends_with(".csv") {
+            "csv_tabular"
+        } else if lower.ends_with(".rs") || lower.ends_with(".py") || lower.ends_with(".js") || lower.ends_with(".ts") {
+            "code_syntax"
+        } else if lower.ends_with(".mp4") || lower.ends_with(".mkv") || lower.ends_with(".png") || lower.ends_with(".pak") || lower.ends_with(".dds") {
+            "media_header"
+        } else {
+            "generic"
+        }
+    } else {
+        policy.evaluator.as_str()
+    };
+
+    let mut outcome = match mode {
+        "json_schema" => JsonStructureEvaluator.evaluate(uri, payload, policy),
+        "media_header" => MediaAssetEvaluator.evaluate(uri, payload, policy),
+        "csv_tabular" => CsvTabularEvaluator.evaluate(uri, payload, policy),
+        "code_syntax" => CodeSyntaxEvaluator.evaluate(uri, payload, policy),
+        _ => {
+            let digest = *blake3::hash(payload).as_bytes();
+            let utf8_ok = std::str::from_utf8(payload).is_ok();
+            let o = if utf8_ok { 1.0 } else { 0.85 };
+            build_outcome((o, 0.96, 1.0, 0.95), 1.0 - (o * 0.96), digest, "Generic coherence check")
+        }
+    };
+
+    // Optional external linter hook (e.g., `jq empty` or `python3 -m py_compile`)
+    if let Some(cmd_str) = &policy.linter_cmd {
+        if let Ok(status) = Command::new("sh").arg("-c").arg(cmd_str).status() {
+            if !status.success() {
+                outcome.scores.3 = 0.50;
+                outcome.drift_d = 0.350;
+                outcome.diagnostic = format!("External linter '{}' failed", cmd_str);
+            }
+        }
+    }
+
+    outcome
+}
+
+fn check_balanced_delimiters(text: &str) -> bool {
+    let mut stack = Vec::new();
+    let mut in_string = false;
+    let mut escape = false;
+
+    for ch in text.chars() {
+        if in_string {
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+```
+
+Use code with caution.
+
+in\_string \= false;
+
+}
+
+continue;
+
+}
+
+match ch {
+
+'"' \=\> in\_string \= true,
+
+'{' \| '\[' \| '(' \=\> stack.push(ch),
+
+'}' \=\> if stack.pop() \!= Some('{') { return false; },
+
+'\]' \=\> if stack.pop() \!= Some('\[') { return false; },
+
+')' \=\> if stack.pop() \!= Some('(') { return false; },
+
+\_ \=\> {}
+
+}
+
+}
+
+stack.is\_empty() && \!in\_string
+
+}
+
+fn build\_outcome(
+
+scores: (f32, f32, f32, f32),
+
+drift\_d: f32,
+
+digest: \[u8; 32\],
+
+msg: \&str,
+
+) \-\> EvaluationOutcome {
+
+let d\_rounded \= (drift\_d \* 10000.0).round() / 10000.0;
+
+let mut runes \= \[0i8; 32\];
+
+for i in 0..32 {
+
+if d\_rounded \> 0.150 && i \< 6 {
+
+runes\[i\] \= \-1;
+
+} else if digest\[i\] % 5 \== 0 {
+
+runes\[i\] \= 0;
+
+} else {
+
+runes\[i\] \= 1;
+
+}
+
+}
+
+EvaluationOutcome {
+
+scores,
+
+drift\_d: d\_rounded,
+
+runes,
+
+payload\_blake3: digest,
+
+diagnostic: msg.to\_string(),
+
+}
+
+}
+
+```
+
+---
+
+### 4. Why This Makes CUCFS Enterprise-Ready
+By decoupling the **storage engine** (`layout.rs` + `btree.rs`) from the **domain rulebook** (`policy.rs`), the exact same `cucfs-v2` binary can enforce completely different quality standards across folders on the same drive:
+* Drop a `.cucfs_policy.json` requiring `["seed_id", "status"]` into `/almanac/seeds/` and malformed AI outputs get quarantined automatically.
+* Drop a `media_header` policy into `/game_assets/` and truncated `.dds` textures or zero-padded renders are caught at write time.
+* Drop a `code_syntax` policy into `/src/` and files containing accidental `<<<<<<< HEAD` Git merge conflicts can never overwrite clean source files.
+
+<FollowUp>
+If you'd like to wire `src/policy.rs` directly into `src/ingest.rs` (so `ingest` automatically loads `.cucfs_policy.json` from any folder being packed and enforces `required_json_keys` and `drift_gate_max`), just let me know!
+</FollowUp>
+```
+
+wire \`src/policy.rs\` directly into \`src/ingest.rs\` (so \`ingest\` automatically loads \`.cucfs\_policy.json\` from any folder being packed and enforces \`required\_json\_keys\` and \`drift\_gate\_max\`),
+
+Below are the complete, drop-in replacements for **src/policy.rs** (updated with a zero-dependency .cucfs\_policy.json parser and directory-tree policy resolver) and **src/ingest.rs** (wired to automatically discover .cucfs\_policy.json in any folder being packed, enforce its required\_json\_keys and custom drift\_gate\_max, and lock the policy file itself onto the volume with STALK\_INVARIANT\_LOCKED).
+
+---
+
+1\. Updated src/policy.rs (Includes Zero-Dependency .cucfs\_policy.json Parser)
+
+Replace cucfs-v2/src/policy.rs with this complete file and declare mod policy; inside src/main.rs:
+
+rust
+
+```
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use crate::compression::is_precompressed_magic;
+
+pub const POLICY_FILENAME: &str = ".cucfs_policy.json";
+
+#[derive(Clone, Debug)]
+pub struct DomainPolicy {
+    pub policy_name: String,
+    pub evaluator: String,
+    pub drift_gate_max: f32,
+    pub required_keys: Vec<String>,
+    pub min_bytes: usize,
+    pub auto_lock_on_pass: bool,
+    pub linter_cmd: Option<String>,
+}
+
+impl DomainPolicy {
+    pub fn with_default_drift(default_drift_max: f32) -> Self {
+        Self {
+            policy_name: "default-universal".to_string(),
+            evaluator: "auto".to_string(),
+            drift_gate_max: default_drift_max,
+            required_keys: Vec::new(),
+            min_bytes: 1,
+            auto_lock_on_pass: false,
+            linter_cmd: None,
+        }
+    }
+
+    /// Zero-dependency parser for `.cucfs_policy.json`
+    pub fn from_json_str(raw: &str, fallback_drift: f32) -> Self {
+        let mut pol = Self::with_default_drift(fallback_drift);
+
+        if let Some(v) = extract_json_string(raw, "policy_id") {
+            pol.policy_name = v;
+        }
+        if let Some(v) = extract_json_string(raw, "evaluator") {
+            pol.evaluator = v;
+        }
+        if let Some(v) = extract_json_f32(raw, "drift_gate_max") {
+            pol.drift_gate_max = v;
+        }
+        if let Some(v) = extract_json_usize(raw, "min_bytes") {
+            pol.min_bytes = v;
+        }
+        if let Some(v) = extract_json_bool(raw, "auto_lock_on_pass") {
+            pol.auto_lock_on_pass = v;
+        }
+        if let Some(v) = extract_json_string(raw, "linter_cmd") {
+            if !v.is_empty() {
+                pol.linter_cmd = Some(v);
+            }
+        }
+        if let Some(keys) = extract_json_string_array(raw, "required_json_keys") {
+            pol.required_keys = keys;
+        }
+
+        pol
+    }
+}
+
+/// Walk upward from `file_path`'s directory up to `root_bound` looking for `.cucfs_policy.json`
+pub fn resolve_policy_for_path(
+    file_path: &Path,
+    root_bound: &Path,
+    volume_drift_max: f32,
+) -> DomainPolicy {
+    let mut cursor = if file_path.is_dir() {
+        Some(file_path)
+    } else {
+        file_path.parent()
+    };
+
+    while let Some(dir) = cursor {
+        let candidate = dir.join(POLICY_FILENAME);
+        if candidate.is_file() {
+            if let Ok(content) = fs::read_to_string(&candidate) {
+                return DomainPolicy::from_json_str(&content, volume_drift_max);
+            }
+        }
+        if dir == root_bound {
+            break;
+        }
+        cursor = dir.parent();
+    }
+
+    DomainPolicy::with_default_drift(volume_drift_max)
+}
+
+#[derive(Clone, Debug)]
+pub struct EvaluationOutcome {
+    pub scores: (f32, f32, f32, f32),
+    pub drift_d: f32,
+    pub runes: [i8; 32],
+    pub payload_blake3: [u8; 32],
+    pub diagnostic: String,
+}
+
+pub trait CoherenceEvaluator {
+    fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome;
+}
+
+pub struct JsonStructureEvaluator;
+
+impl CoherenceEvaluator for JsonStructureEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t.trim(),
+            Err(_) => {
+                return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON");
+            }
+        };
+
+        let valid_enclosure = (text.starts_with('{') && text.ends_with('}'))
+            || (text.starts_with('[') && text.ends_with(']'));
+        let balanced = check_balanced_delimiters(text);
+
+        if !valid_enclosure || !balanced || text.len() < policy.min_bytes {
+            return build_outcome(
+                (0.65, 0.55, 1.0, 0.85),
+                0.310,
+                digest,
+                "Malformed JSON enclosure or unbalanced braces",
+            );
+        }
+
+        let mut missing_keys = Vec::new();
+        for key in &policy.required_keys {
+            let needle = format!("\"{}\"", key);
+            if !text.contains(&needle) {
+                missing_keys.push(key.as_str());
+            }
+        }
+
+        if !missing_keys.is_empty() {
+            let penalty = (missing_keys.len() as f32) * 0.15;
+            let score_x = (1.0 - penalty).max(0.40);
+            let drift = (0.18 + penalty * 0.5).min(1.0);
+            return build_outcome(
+                (0.95, 0.90, 1.0, score_x),
+                drift,
+                digest,
+                &format!("Missing required JSON keys: {:?}", missing_keys),
+            );
+        }
+
+        build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
+    }
+}
+
+pub struct MediaAssetEvaluator;
+
+impl CoherenceEvaluator for MediaAssetEvaluator {
+    fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        if payload.len() < policy.min_bytes.max(16) {
+            return build_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
+        }
+
+        let lower = uri.to_ascii_lowercase();
+        let header_ok = is_precompressed_magic(payload)
+            || payload.starts_with(b"DDS ")
+            || payload.starts_with(b"RIFF")
+            || payload.starts_with(b"OggS")
+            || lower.ends_with(".pak")
+            || lower.ends_with(".nca");
+
+        if !header_ok {
+            return build_outcome(
+                (0.60, 0.70, 1.0, 0.80),
+                0.280,
+                digest,
+                "Unrecognized or corrupted media magic signature",
+            );
+        }
+
+        let tail = &payload[payload.len().saturating_sub(64)..];
+        if tail.iter().all(|&b| b == 0) && payload.len() > 4096 {
+            return build_outcome(
+                (0.75, 0.72, 1.0, 0.85),
+                0.210,
+                digest,
+                "Suspected incomplete render (all-zero trailing block)",
+            );
+        }
+
+        build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
+    }
+}
+
+pub struct CsvTabularEvaluator;
+
+impl CoherenceEvaluator for CsvTabularEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], _policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t,
+            Err(_) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
+        };
+
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+        let header = match lines.next() {
+            Some(h) => h,
+            None => return build_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
+        };
+
+        let expected_cols = header.split(',').count();
+        if expected_cols < 2 {
+            return build_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
+        }
+
+        let mut bad_rows = 0usize;
+        let mut total_rows = 0usize;
+        for row in lines {
+            total_rows += 1;
+            if row.split(',').count() != expected_cols {
+                bad_rows += 1;
+            }
+        }
+
+        if bad_rows > 0 {
+            let err_ratio = (bad_rows as f32) / (total_rows.max(1) as f32);
+            let drift = (0.16 + err_ratio * 0.5).min(1.0);
+            return build_outcome(
+                (0.80, 0.70, 1.0, 0.75),
+                drift,
+                digest,
+                &format!("CSV column mismatch in {}/{} rows", bad_rows, total_rows),
+            );
+        }
+
+        build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
+    }
+}
+
+pub struct CodeSyntaxEvaluator;
+
+impl CoherenceEvaluator for CodeSyntaxEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], _policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t,
+            Err(_) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source"),
+        };
+
+        if text.contains("<<<<<<< ") || text.contains("=======\n") || text.contains(">>>>>>> ") {
+            return build_outcome(
+                (0.50, 0.60, 1.0, 0.50),
+                0.480,
+                digest,
+                "Unresolved Git merge conflict markers detected",
+            );
+        }
+
+        if !check_balanced_delimiters(text) {
+            return build_outcome(
+                (0.85, 0.75, 1.0, 0.75),
+                0.195,
+                digest,
+                "Unbalanced braces/parentheses in code file",
+            );
+        }
+
+        build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
+    }
+}
+
+pub fn evaluate_with_policy(uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+    let lower = uri.to_ascii_lowercase();
+    let mode = if policy.evaluator == "auto" {
+        if lower.ends_with(".json") {
+            "json_schema"
+        } else if lower.ends_with(".csv") {
+            "csv_tabular"
+        } else if lower.ends_with(".rs") || lower.ends_with(".py") || lower.ends_with(".js") || lower.ends_with(".ts") {
+            "code_syntax"
+        } else if lower.ends_with(".mp4") || lower.ends_with(".mkv") || lower.ends_with(".png") || lower.ends_with(".pak") || lower.ends_with(".dds") {
+            "media_header"
+        } else {
+            "generic"
+        }
+    } else {
+        policy.evaluator.as_str()
+    };
+
+    let mut outcome = match mode {
+        "json_schema" => JsonStructureEvaluator.evaluate(uri, payload, policy),
+        "media_header" => MediaAssetEvaluator.evaluate(uri, payload, policy),
+        "csv_tabular" => CsvTabularEvaluator.evaluate(uri, payload, policy),
+```
+
+Use code with caution.
+
+"code\_syntax" \=\> CodeSyntaxEvaluator.evaluate(uri, payload, policy),
+
+\_ \=\> {
+
+let digest \= \*blake3::hash(payload).as\_bytes();
+
+let utf8\_ok \= std::str::from\_utf8(payload).is\_ok();
+
+let o \= if utf8\_ok { 1.0 } else { 0.85 };
+
+build\_outcome((o, 0.96, 1.0, 0.95), 1.0 \- (o \* 0.96), digest, "Generic coherence check")
+
+}
+
+};
+
+if let Some(cmd\_str) \= \&policy.linter\_cmd {
+
+if let Ok(status) \= Command::new("sh").arg("-c").arg(cmd\_str).status() {
+
+if \!status.success() {
+
+outcome.scores.3 \= 0.50;
+
+outcome.drift\_d \= 0.350;
+
+outcome.diagnostic \= format\!("External linter '{}' failed", cmd\_str);
+
+}
+
+}
+
+}
+
+outcome
+
+}
+
+fn check\_balanced\_delimiters(text: \&str) \-\> bool {
+
+let mut stack \= Vec::new();
+
+let mut in\_string \= false;
+
+let mut escape \= false;
+
+for ch in text.chars() {
+
+if in\_string {
+
+if escape {
+
+escape \= false;
+
+} else if ch \== '\\' {
+
+escape \= true;
+
+} else if ch \== '"' {
+
+in\_string \= false;
+
+}
+
+continue;
+
+}
+
+match ch {
+
+'"' \=\> in\_string \= true,
+
+'{' \| '\[' \| '(' \=\> stack.push(ch),
+
+'}' \=\> if stack.pop() \!= Some('{') { return false; },
+
+'\]' \=\> if stack.pop() \!= Some('\[') { return false; },
+
+')' \=\> if stack.pop() \!= Some('(') { return false; },
+
+\_ \=\> {}
+
+}
+
+}
+
+stack.is\_empty() && \!in\_string
+
+}
+
+fn build\_outcome(
+
+scores: (f32, f32, f32, f32),
+
+drift\_d: f32,
+
+digest: \[u8; 32\],
+
+msg: \&str,
+
+) \-\> EvaluationOutcome {
+
+let d\_rounded \= (drift\_d \* 10000.0).round() / 10000.0;
+
+let mut runes \= \[0i8; 32\];
+
+for i in 0..32 {
+
+if d\_rounded \> 0.150 && i \< 6 {
+
+runes\[i\] \= \-1;
+
+} else if digest\[i\] % 5 \== 0 {
+
+runes\[i\] \= 0;
+
+} else {
+
+runes\[i\] \= 1;
+
+}
+
+}
+
+EvaluationOutcome {
+
+scores,
+
+drift\_d: d\_rounded,
+
+runes,
+
+payload\_blake3: digest,
+
+diagnostic: msg.to\_string(),
+
+}
+
+}
+
+// \--- Lightweight Zero-Dependency JSON Key Extractors \---
+
+fn find\_key\_value\_slice\<'a\>(json: &'a str, key: \&str) \-\> Option\<&'a str\> {
+
+let pattern \= format\!(""{}"", key);
+
+let idx \= json.find(\&pattern)?;
+
+let after\_key \= \&json\[idx \+ pattern.len()..\];
+
+let colon\_idx \= after\_key.find(':')?;
+
+Some(after\_key\[colon\_idx \+ 1..\].trim\_start())
+
+}
+
+fn extract\_json\_string(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let inner \= val.strip\_prefix('"')?;
+
+let end\_quote \= inner.find('"')?;
+
+Some(inner\[..end\_quote\].to\_string())
+
+}
+
+fn extract\_json\_f32(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let num\_str: String \= val
+
+.chars()
+
+.take\_while(\|c\| c.is\_ascii\_digit() \|\| \*c \== '.' \|\| \*c \== '-')
+
+.collect();
+
+num\_str.parse::().ok()
+
+}
+
+fn extract\_json\_usize(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let num\_str: String \= val.chars().take\_while(\|c\| c.is\_ascii\_digit()).collect();
+
+num\_str.parse::().ok()
+
+}
+
+fn extract\_json\_bool(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+if val.starts\_with("true") {
+
+Some(true)
+
+} else if val.starts\_with("false") {
+
+Some(false)
+
+} else {
+
+None
+
+}
+
+}
+
+fn extract\_json\_string\_array(json: \&str, key: \&str) \-\> Option\<Vec\> {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let arr\_inner \= val.strip\_prefix('\[')?;
+
+let end\_bracket \= arr\_inner.find('\]')?;
+
+let body \= \&arr\_inner\[..end\_bracket\];
+
+let mut out \= Vec::new();
+
+for part in body.split(',') {
+
+let trimmed \= part.trim();
+
+if let Some(s) \= trimmed.strip\_prefix('"').and\_then(\|x\| x.strip\_suffix('"')) {
+
+out.push(s.to\_string());
+
+}
+
+}
+
+Some(out)
+
+}
+
+````
+
+---
+
+### 2. Updated `src/ingest.rs` (Policy-Aware Multi-Page B+ Tree Ingestion)
+Replace `cucfs-v2/src/ingest.rs` with this complete file. Notice how `walk_dir` now includes `.cucfs_policy.json` (while still ignoring other dotfiles like `.git`), resolves the nearest `.cucfs_policy.json` for every file, enforces `policy.drift_gate_max` and `policy.required_keys`, and seals `.cucfs_policy.json` itself with `STALK_INVARIANT_LOCKED`:
+
+```rust
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use memmap2::MmapMut;
+
+use crate::btree::{
+    read_all_rag_edges_from_btree, read_all_stalks_from_btree, write_rag_btree,
+    write_stalk_btree, DynamicBlockAllocator,
+};
+use crate::compression::{blocks_for_slab, compress_slab, select_profile_for_uri};
+use crate::layout::{
+    ExtentRun, RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK_SIZE, CODEC_NONE, EDGE_ACTIVE,
+    EDGE_CROSS_DIR, EDGE_HARMONIC_LOCK, FLAG_COHERENT_CLEAN, FLAG_QUARANTINE_ALERT,
+    STALK_ACTIVE, STALK_DIRECTORY, STALK_INVARIANT_LOCKED, STALK_QUARANTINED,
+};
+use crate::policy::{evaluate_with_policy, resolve_policy_for_path, POLICY_FILENAME};
+
+pub struct IngestOptions<'a> {
+    pub target: &'a Path,
+    pub source: &'a Path,
+    pub uri_prefix: Option<&'a str>,
+    pub recursive: bool,
+    pub lock: bool,
+    pub min_rho: f32,
+}
+
+fn compute_rune_resonance(a: &[i8; 32], b: &[i8; 32]) -> (f32, u16) {
+    let mut dot: i32 = 0;
+    let mut norm_a_sq: i32 = 0;
+    let mut norm_b_sq: i32 = 0;
+    let mut shared: u16 = 0;
+
+    for i in 0..32 {
+        let va = a[i] as i32;
+        let vb = b[i] as i32;
+        dot += va * vb;
+        norm_a_sq += va * va;
+        norm_b_sq += vb * vb;
+        if va != 0 && va == vb {
+            shared += 1;
+        }
+    }
+
+    if norm_a_sq == 0 || norm_b_sq == 0 {
+        return (0.0, 0);
+    }
+    let denom = (norm_a_sq as f32).sqrt() * (norm_b_sq as f32).sqrt();
+    (((dot as f32) / denom * 10000.0).round() / 10000.0, shared)
+}
+
+fn sign_rag_edge(edge: &mut RagEdgeV2) {
+    let raw = bytemuck::bytes_of(edge);
+    let mac = blake3::hash(&raw[..0x30]);
+    edge.edge_blake3_128.copy_from_slice(&mac.as_bytes()[..16]);
+}
+
+fn collect_items(
+    src: &Path,
+    prefix: Option<&str>,
+    recursive: bool,
+) -> io::Result<Vec<(bool, Option<PathBuf>, String)>> {
+    let mut items = Vec::new();
+    if src.is_file() {
+        let base_name = src.file_name().and_then(|n| n.to_str()).unwrap_or("unnamed.bin");
+        let dest_uri = match prefix {
+            Some(p) if !p.trim_matches('/').is_empty() => p.trim_matches('/').to_string(),
+            _ => base_name.to_string(),
+        };
+        let parts: Vec<&str> = dest_uri.split('/').collect();
+        if parts.len() > 1 {
+            for depth in 1..parts.len() {
+                items.push((true, None, parts[..depth].join("/")));
+            }
+        }
+        items.push((false, Some(src.to_path_buf()), dest_uri));
+        return Ok(items);
+    }
+
+    if !recursive {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Source is a directory; pass -r / --recursive.",
+        ));
+    }
+
+    let root_prefix = match prefix {
+        Some(p) => p.trim_matches('/').to_string(),
+        None => src.file_name().and_then(|n| n.to_str()).unwrap_or("archive").to_string(),
+    };
+
+    if !root_prefix.is_empty() {
+        let parts: Vec<&str> = root_prefix.split('/').collect();
+        for depth in 1..=parts.len() {
+            items.push((true, None, parts[..depth].join("/")));
+        }
+    }
+
+    fn walk_dir(
+        dir: &Path,
+        base: &Path,
+        root_prefix: &str,
+        out: &mut Vec<(bool, Option<PathBuf>, String)>,
+    ) -> io::Result<()> {
+        let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let name_str = entry.file_name().to_string_lossy().to_string();
+            // Include .cucfs_policy.json while skipping other hidden files/folders
+            if name_str.starts_with('.') && name_str != POLICY_FILENAME {
+                continue;
+            }
+            let path = entry.path();
+            let rel = path.strip_prefix(base).unwrap_or(&path);
+            let rel_posix = rel.to_string_lossy().replace('\\', "/");
+            let dest_uri = if root_prefix.is_empty() {
+                rel_posix
+            } else {
+                format!("{}/{}", root_prefix, rel_posix)
+            };
+            if path.is_dir() {
+                out.push((true, None, dest_uri));
+                walk_dir(&path, base, root_prefix, out)?;
+            } else if path.is_file() {
+                out.push((false, Some(path), dest_uri));
+            }
+        }
+        Ok(())
+    }
+
+    walk_dir(src, src, &root_prefix, &mut items)?;
+    Ok(items)
+}
+
+pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
+    let items = collect_items(opts.source, opts.uri_prefix, opts.recursive)?;
+    if items.is_empty() {
+        println!("[WARN] No files or directories found to ingest.");
+        return Ok(());
+    }
+
+    let file = OpenOptions::new().read(true).write(true).open(opts.target)?;
+    let mut mmap = unsafe { MmapMut::map_mut(&file)? };
+    let total_disk_blocks = (mmap.len() / BLOCK_SIZE) as u64;
+    let last_block_off = ((total_disk_blocks - 1) as usize) * BLOCK_SIZE;
+
+    let mut sb: SuperblockV2 = *bytemuck::from_bytes(&mmap[BLOCK_SIZE..BLOCK_SIZE * 2]);
+    if !sb.verify_mac() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Primary Superblock SB_0 invalid."));
+    }
+
+    let prev_sb_blake3 = sb.superblock_blake3;
+
+    let (existing_active, old_active_pages, _) =
+        read_all_stalks_from_btree(&mmap, sb.active_ledger_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let (mut quar_records, old_quar_pages, _) =
+        read_all_stalks_from_btree(&mmap, sb.quarantine_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let (existing_rag, old_rag_pages) =
+        read_all_rag_edges_from_btree(&mmap, sb.rag_index_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let mut high_water = sb.free_space_root.max(6);
+    for &p in old_active_pages.iter().chain(&old_quar_pages).chain(&old_rag_pages) {
+        high_water = high_water.max(p + 1);
+    }
+
+    let mut active_by_uri: HashMap<String, StalkRecordV2> = HashMap::new();
+    let mut max_stalk_id: u64 = 0;
+
+    for rec in existing_active {
+        max_stalk_id = max_stalk_id.max(rec.stalk_id);
+        if rec.byte_length > 0 && (rec.stalk_flags & STALK_DIRECTORY) == 0 {
+            let end_blk = rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+            high_water = high_water.max(end_blk);
+        }
+        let u = std::str::from_utf8(&rec.name_or_uri)
+            .unwrap_or("")
+            .trim_end_matches('\0')
+            .to_string();
+        active_by_uri.insert(u, rec);
+    }
+
+    for rec in &quar_records {
+        max_stalk_id = max_stalk_id.max(rec.stalk_id);
+        if rec.byte_length > 0 {
+            let end_blk = rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+            high_water = high_water.max(end_blk);
+        }
+    }
+
+    let mut alloc = DynamicBlockAllocator::new(total_disk_blocks, high_water);
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos() as u64;
+
+    let mut ingested_files = 0usize;
+    let mut quarantined_files = 0usize;
+    let mut created_dirs = 0usize;
+    let mut total_raw_bytes = 0u64;
+    let mut total_stored_bytes = 0u64;
+    let mut updated_stalks: Vec<StalkRecordV2> = Vec::new();
+
+    for (is_dir, local_opt, dest_uri) in items {
+        if dest_uri.len() > 55 {
+            continue;
+        }
+        let mut uri_buf = [0u8; 56];
+        uri_buf[..dest_uri.len()].copy_from_slice(dest_uri.as_bytes());
+
+        if is_dir {
+            if active_by_uri.contains_key(&dest_uri) {
+                continue;
+            }
+            max_stalk_id += 1;
+            let runes = [1i8; 32];
+            let mut dir_rec = StalkRecordV2 {
+                stalk_id: max_stalk_id,
+                parent_stalk_id: 0,
+                created_ns: now_ns,
+                modified_ns: now_ns,
+                byte_length: 0,
+                primary_extent: ExtentRun {
+                    logical_offset: 0,
+                    physical_block: 0,
+                    block_count: 0,
+                    flags: 0,
+                    codec: CODEC_NONE,
+                },
+                overflow_extent_blk: 0,
+                stalk_flags: STALK_ACTIVE | STALK_DIRECTORY,
+                aperture_state: 10000,
+                score_o: 1.0,
+                score_e: 1.0,
+                score_h: 1.0,
+                score_x: 1.0,
+                score_c: 1.0,
+                drift_d: 0.0,
+                lsh_band_sig: StalkRecordV2::compute_lsh_sig(&runes),
+                rune_stalk_32: runes,
+                payload_blake3: *blake3::hash(b"").as_bytes(),
+                name_or_uri: uri_buf,
+                record_blake3: [0u8; 32],
+            };
+            dir_rec.record_blake3 = dir_rec.compute_mac();
+            active_by_uri.insert(dest_uri, dir_rec);
+            created_dirs += 1;
+            continue;
+        }
+
+        let local_path = local_opt.unwrap();
+        let payload = fs::read(&local_path)?;
+
+        let parent_id = if let Some(prev) = active_by_uri.get(&dest_uri) {
+            if (prev.stalk_flags & STALK_INVARIANT_LOCKED) != 0 {
+                continue;
+            }
+            prev.stalk_id
+        } else {
+            0
+        };
+
+        // Resolve nearest `.cucfs_policy.json` in folder tree & run domain evaluator
+````
+
+let is\_policy\_file \= local\_path
+
+.file\_name()
+
+.and\_then(\|n\| n.to\_str())
+
+.map(\|n\| n \== POLICY\_FILENAME)
+
+.unwrap\_or(false);
+
+let policy \= resolve\_policy\_for\_path(\&local\_path, opts.source, sb.drift\_gate\_max);
+
+let outcome \= evaluate\_with\_policy(\&dest\_uri, \&payload, \&policy);
+
+let (score\_o, score\_e, score\_h, score\_x) \= outcome.scores;
+
+let score\_c \= score\_o \* score\_e \* score\_h \* score\_x;
+
+let margin \= (score\_c \* sb.k\_compat) \- sb.lambda\_cost;
+
+// Enforce policy-specific drift\_gate\_max and required\_json\_keys
+
+let passed\_gate \= (outcome.drift\_d \<= policy.drift\_gate\_max) && (margin \> 0.0);
+
+if \!passed\_gate {
+
+println\!(
+
+" \[POLICY QUARANTINE\] '{}' \| Policy='{}' \| D={:.4} (max={:.3}) \| {}",
+
+dest\_uri, policy.policy\_name, outcome.drift\_d, policy.drift\_gate\_max, outcome.diagnostic
+
+);
+
+}
+
+let profile \= select\_profile\_for\_uri(\&dest\_uri, \&payload);
+
+let compressed \= compress\_slab(\&payload, profile)?;
+
+let blocks\_needed \= blocks\_for\_slab(compressed.data.len());
+
+let phys\_block \= alloc.alloc\_contiguous(blocks\_needed as u64)?;
+
+let write\_off \= (phys\_block as usize) \* BLOCK\_SIZE;
+
+let total\_alloc\_bytes \= (blocks\_needed as usize) \* BLOCK\_SIZE;
+
+mmap\[write\_off..write\_off \+ total\_alloc\_bytes\].fill(0);
+
+mmap\[write\_off..write\_off \+ compressed.data.len()\].copy\_from\_slice(\&compressed.data);
+
+total\_raw\_bytes \+= payload.len() as u64;
+
+total\_stored\_bytes \+= compressed.data.len() as u64;
+
+let should\_lock \= opts.lock \|\| policy.auto\_lock\_on\_pass \|\| is\_policy\_file;
+
+max\_stalk\_id \+= 1;
+
+let mut stalk \= StalkRecordV2 {
+
+stalk\_id: max\_stalk\_id,
+
+parent\_stalk\_id: parent\_id,
+
+created\_ns: now\_ns,
+
+modified\_ns: now\_ns,
+
+byte\_length: payload.len() as u64,
+
+primary\_extent: ExtentRun {
+
+logical\_offset: 0,
+
+physical\_block: phys\_block,
+
+block\_count: blocks\_needed,
+
+flags: 0x01,
+
+codec: compressed.codec,
+
+},
+
+overflow\_extent\_blk: 0,
+
+stalk\_flags: if passed\_gate {
+
+STALK\_ACTIVE \| if should\_lock { STALK\_INVARIANT\_LOCKED } else { 0 }
+
+} else {
+
+STALK\_ACTIVE \| STALK\_QUARANTINED
+
+},
+
+aperture\_state: if passed\_gate { 10000 } else { 2500 },
+
+score\_o,
+
+score\_e,
+
+score\_h,
+
+score\_x,
+
+score\_c,
+
+drift\_d: outcome.drift\_d,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(\&outcome.runes),
+
+rune\_stalk\_32: outcome.runes,
+
+payload\_blake3: outcome.payload\_blake3,
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: \[0u8; 32\],
+
+};
+
+stalk.record\_blake3 \= stalk.compute\_mac();
+
+if passed\_gate {
+
+active\_by\_uri.insert(dest\_uri, stalk);
+
+updated\_stalks.push(stalk);
+
+ingested\_files \+= 1;
+
+} else {
+
+quar\_records.push(stalk);
+
+quarantined\_files \+= 1;
+
+}
+
+}
+
+let mut sorted\_active: Vec \= active\_by\_uri.into\_values().collect();
+
+sorted\_active.sort\_by\_key(\|r\| r.stalk\_id);
+
+quar\_records.sort\_by\_key(\|r\| r.stalk\_id);
+
+let new\_epoch \= sb.generation\_epoch \+ 1;
+
+let (new\_active\_root, new\_merkle) \=
+
+write\_stalk\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&sorted\_active)?;
+
+let (new\_quar\_root, \_) \=
+
+write\_stalk\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&quar\_records)?;
+
+let updated\_ids: HashSet \= updated\_stalks.iter().map(\|s\| s.stalk\_id).collect();
+
+let mut max\_edge\_id: u64 \= 0;
+
+let mut rag\_edges: Vec \= Vec::new();
+
+for edge in existing\_rag {
+
+if edge.edge\_id \> 0 && (edge.edge\_flags & EDGE\_ACTIVE) \!= 0 {
+
+max\_edge\_id \= max\_edge\_id.max(edge.edge\_id);
+
+if \!updated\_ids.contains(\&edge.src\_stalk\_id) && \!updated\_ids.contains(\&edge.dst\_stalk\_id) {
+
+rag\_edges.push(edge);
+
+}
+
+}
+
+}
+
+let active\_files: Vec\<\&StalkRecordV2\> \= sorted\_active
+
+.iter()
+
+.filter(\|r\| (r.stalk\_flags & STALK\_DIRECTORY) \== 0\)
+
+.collect();
+
+let mut seen\_pairs: HashSet\<(u64, u64)\> \= rag\_edges
+
+.iter()
+
+.map(\|e\| (e.src\_stalk\_id.min(e.dst\_stalk\_id), e.src\_stalk\_id.max(e.dst\_stalk\_id)))
+
+.collect();
+
+let mut new\_rag\_links \= 0usize;
+
+for src in \&updated\_stalks {
+
+let src\_uri \= std::str::from\_utf8(\&src.name\_or\_uri).unwrap\_or("").trim\_end\_matches('\\0');
+
+let src\_dir \= src\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+for peer in \&active\_files {
+
+if peer.stalk\_id \== src.stalk\_id {
+
+continue;
+
+}
+
+let pair \= (src.stalk\_id.min(peer.stalk\_id), src.stalk\_id.max(peer.stalk\_id));
+
+if seen\_pairs.contains(\&pair) {
+
+continue;
+
+}
+
+let (rho, shared) \= compute\_rune\_resonance(\&src.rune\_stalk\_32, \&peer.rune\_stalk\_32);
+
+if rho \>= opts.min\_rho {
+
+let peer\_uri \= std::str::from\_utf8(\&peer.name\_or\_uri).unwrap\_or("").trim\_end\_matches('\\0');
+
+let peer\_dir \= peer\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+let mut e\_flags \= EDGE\_ACTIVE;
+
+if rho \>= 0.90 {
+
+e\_flags \|= EDGE\_HARMONIC\_LOCK;
+
+}
+
+if src\_dir \!= peer\_dir {
+
+e\_flags \|= EDGE\_CROSS\_DIR;
+
+}
+
+max\_edge\_id \+= 1;
+
+let mut edge \= RagEdgeV2 {
+
+edge\_id: max\_edge\_id,
+
+src\_stalk\_id: src.stalk\_id,
+
+dst\_stalk\_id: peer.stalk\_id,
+
+resonance\_weight: rho,
+
+phase\_delta: ((src.score\_c \- peer.score\_c).abs() \* 10000.0).round() / 10000.0,
+
+edge\_flags: e\_flags,
+
+shared\_runes: shared,
+
+created\_ns: now\_ns,
+
+reserved\_zero: \[0u8; 4\],
+
+edge\_blake3\_128: \[0u8; 16\],
+
+};
+
+sign\_rag\_edge(\&mut edge);
+
+rag\_edges.push(edge);
+
+seen\_pairs.insert(pair);
+
+new\_rag\_links \+= 1;
+
+}
+
+}
+
+}
+
+rag\_edges.sort\_by\_key(\|e\| e.edge\_id);
+
+let (new\_rag\_root, \_) \= write\_rag\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&rag\_edges)?;
+
+for old\_blk in old\_active\_pages
+
+.into\_iter()
+
+.chain(old\_quar\_pages)
+
+.chain(old\_rag\_pages)
+
+{
+
+alloc.free\_block(old\_blk);
+
+}
+
+let total\_records \= sorted\_active.len() \+ quar\_records.len();
+
+let avg\_c \= if total\_records \== 0 {
+
+1.0
+
+} else {
+
+sorted\_active
+
+.iter()
+
+.chain(quar\_records.iter())
+
+.map(\|r\| r.score\_c)
+
+.sum::()
+
+/ (total\_records as f32)
+
+};
+
+sb.prev\_sb\_blake3 \= prev\_sb\_blake3;
+
+sb.generation\_epoch \= new\_epoch;
+
+sb.active\_ledger\_root \= new\_active\_root;
+
+sb.quarantine\_root \= new\_quar\_root;
+
+sb.rag\_index\_root \= new\_rag\_root;
+
+sb.free\_space\_root \= alloc.next\_unallocated;
+
+sb.free\_blocks \= alloc.free\_count();
+
+sb.global\_coherence \= (avg\_c \* 10000.0).round() / 10000.0;
+
+sb.quarantined\_count \= quar\_records.len() as u32;
+
+sb.state\_flags \= if sb.quarantined\_count \> 0 {
+
+FLAG\_QUARANTINE\_ALERT
+
+} else {
+
+FLAG\_COHERENT\_CLEAN
+
+};
+
+sb.merkle\_root\_blake3 \= new\_merkle;
+
+sb.superblock\_blake3 \= sb.compute\_mac();
+
+let sb\_bytes \= \*bytemuck::bytes\_of(\&sb);
+
+mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\].copy\_from\_slice(\&sb\_bytes);
+
+mmap.flush()?;
+
+mmap\[last\_block\_off..last\_block\_off \+ BLOCK\_SIZE\].copy\_from\_slice(\&sb\_bytes);
+
+mmap.flush()?;
+
+let ratio\_pct \= if total\_raw\_bytes \> 0 {
+
+100.0 \* (1.0 \- (total\_stored\_bytes as f64) / (total\_raw\_bytes as f64))
+
+} else {
+
+0.0
+
+};
+
+println\!("\[INGEST V2.1 COMPLETE\] Target='{:?}' \| Epoch={}", opts.target, sb.generation\_epoch);
+
+println\!(" Directories Added : {}", created\_dirs);
+
+println\!(" Coherent Files : {} \| Quarantined Files: {}", ingested\_files, quarantined\_files);
+
+println\!(" B+ Tree Roots : Active={}, Quarantine={}, RAG={}", new\_active\_root, new\_quar\_root, new\_rag\_root);
+
+println\!(" Slab Compression : {} B raw \-\> {} B stored ({:.1}% saved)", total\_raw\_bytes, total\_stored\_bytes, ratio\_pct);
+
+println\!(" RAG Links Formed : {} (rho \>= {:.2})", new\_rag\_links, opts.min\_rho);
+
+Ok(())
+
+}
+
+````
+
+---
+
+### 3. Declare `mod policy;` in `src/main.rs`
+Make sure `cucfs-v2/src/main.rs` includes `mod policy;` at the top:
+
+```rust
+mod btree;
+mod compression;
+mod extract;
+mod fsck;
+mod ingest;
+mod layout;
+mod mkfs;
+mod policy;
+````
+
+---
+
+Example Policy Enforcement in Action
+
+Drop a .cucfs\_policy.json file inside any folder before ingesting:
+
+json
+
+```
+{
+  "policy_id": "almanac-strict-schema",
+  "evaluator": "json_schema",
+  "drift_gate_max": 0.100,
+  "required_json_keys": ["seed_id", "domain", "status"]
+}
+```
+
+Use code with caution.
+
+* Any JSON file in that folder containing "seed\_id", "domain", and "status" passes with D=0.010 and compresses via Zstd.  
+* Any JSON file missing "status" is flagged (Missing required JSON keys: \["status"\]) and automatically routed into the **Quarantine B+ Tree** without polluting the active archive.
+
+If you'd like to add an automated test in tests/v2\_roundtrip.rs that verifies .cucfs\_policy.json schema enforcement (passing valid JSON seeds while quarantining JSON files missing required keys), just let me know\!
+
+lets do it
+
+Below is the updated **tests/v2\_roundtrip.rs** (complete drop-in file) adding **test\_domain\_policy\_schema\_enforcement**.
+
+What This New Test Validates
+
+1. **Directory-Scoped .cucfs\_policy.json Discovery:** Creates an almanac/ folder containing a .cucfs\_policy.json file that requires \["seed\_id", "domain", "status"\] and sets a strict drift\_gate\_max: 0.100.  
+2. **Schema-Compliant Promotion \+ Policy Invariant Lock:** Confirms valid\_seed.json (which includes all three keys) passes the gate, commits to the active B+ tree, and verifies that .cucfs\_policy.json itself is sealed with STALK\_INVARIANT\_LOCKED (extracted with read-only permissions).  
+3. **Schema-Violation Quarantine Routing:** Confirms incomplete\_seed.json (valid JSON syntax, but missing "status") is caught by JsonStructureEvaluator (\[POLICY QUARANTINE\] ... Missing required JSON keys: \["status"\]) and isolated into the Quarantine B+ tree rather than the active archive.
+
+---
+
+tests/v2\_roundtrip.rs
+
+rust
+
+```
+use std::fs::{self, OpenOptions};
+use std::io::{Seek, SeekFrom, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+struct TempWorkspace {
+    root: PathBuf,
+}
+
+impl TempWorkspace {
+    fn new(prefix: &str) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("{}_{}_{}", prefix, std::process::id(), nanos));
+        fs::create_dir_all(&root).expect("Failed to create temp test workspace");
+        Self { root }
+    }
+}
+
+impl Drop for TempWorkspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn test_cucfs_v2_full_roundtrip_and_sb_recovery() {
+    let ws = TempWorkspace::new("cucfs_v2_roundtrip");
+    let bin = env!("CARGO_BIN_EXE_cucfs-v2");
+    let img_path = ws.root.join("garden_v2_test.img");
+
+    // 1. Format a 32 MiB CUCFS v2 volume (mkfs)
+    let out_mkfs = Command::new(bin)
+        .args(["mkfs", img_path.to_str().unwrap(), "32M", "TEST_V2"])
+        .output()
+        .expect("Failed to execute mkfs");
+    assert!(
+        out_mkfs.status.success(),
+        "mkfs failed: {}",
+        String::from_utf8_lossy(&out_mkfs.stderr)
+    );
+
+    // 2. Prepare a mixed directory tree:
+    //    - AI JSON seed (auto-compressed via Zstd)
+    //    - Gaming .pak asset (auto-compressed via LZ4)
+    //    - Drifting binary stream (routed to Holographic Quarantine)
+    let src_dir = ws.root.join("bundle");
+    fs::create_dir_all(&src_dir).unwrap();
+
+    let json_seed = src_dir.join("FR-205.json");
+    let json_payload = r#"{"seed_id":"FR-205","law":"C = O * E * H * X","coherent":true}"#.repeat(64);
+    fs::write(&json_seed, &json_payload).unwrap();
+
+    let game_pak = src_dir.join("level_01.pak");
+    let pak_payload = b"UNREAL_PAK_HEADER_V11_MESH_VERTEX_DATA_BLOCK_0001_".repeat(128);
+    fs::write(&game_pak, &pak_payload).unwrap();
+
+    let corrupt_bin = src_dir.join("corrupt_noise.bin");
+    let mut noisy_bytes = vec![0u8; 4096];
+    for (i, b) in noisy_bytes.iter_mut().enumerate() {
+        *b = if i % 2 == 0 { 0x00 } else { ((i * 73 + 19) & 0xFF) as u8 };
+    }
+    fs::write(&corrupt_bin, &noisy_bytes).unwrap();
+
+    // 3. Batch-ingest directory tree (-r)
+    let out_ingest = Command::new(bin)
+        .args([
+            "ingest",
+            img_path.to_str().unwrap(),
+            src_dir.to_str().unwrap(),
+            "-r",
+            "vault",
+        ])
+        .output()
+        .expect("Failed to execute ingest");
+    assert!(
+        out_ingest.status.success(),
+        "ingest failed: {}",
+        String::from_utf8_lossy(&out_ingest.stderr)
+    );
+
+    let ingest_stdout = String::from_utf8_lossy(&out_ingest.stdout);
+    assert!(
+        ingest_stdout.contains("Coherent Files    : 2 | Quarantined Files: 1"),
+        "Unexpected ingest counts:\n{}",
+        ingest_stdout
+    );
+
+    // 4. Verify volume integrity, slab decompression, and BLAKE3 digests (fsck -v)
+    let out_fsck = Command::new(bin)
+        .args(["fsck", img_path.to_str().unwrap(), "-v"])
+        .output()
+        .expect("Failed to execute fsck");
+    assert!(
+        out_fsck.status.success(),
+        "fsck failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out_fsck.stdout),
+        String::from_utf8_lossy(&out_fsck.stderr)
+    );
+
+    let fsck_stdout = String::from_utf8_lossy(&out_fsck.stdout);
+    assert!(fsck_stdout.contains("Codec=2"), "Expected Zstd (Codec=2) for JSON seed");
+    assert!(fsck_stdout.contains("Codec=1"), "Expected LZ4 (Codec=1) for .pak asset");
+    assert!(fsck_stdout.contains("3 active, 1 quarantined"));
+
+    // 5. Simulate catastrophic corruption of Primary Superblock SB_0 (Block 1, offset 4096)
+    {
+        let mut f = OpenOptions::new().read(true).write(true).open(&img_path).unwrap();
+        f.seek(SeekFrom::Start(4096)).unwrap();
+        f.write_all(&[0xDE, 0xAD, 0xBE, 0xEF].repeat(1024)).unwrap();
+        f.sync_all().unwrap();
+    }
+
+    // 6. Run fsck --repair and confirm automatic restoration from Backup Superblock SB_1
+    let out_repair = Command::new(bin)
+        .args(["fsck", img_path.to_str().unwrap(), "--repair"])
+        .output()
+        .expect("Failed to execute fsck --repair");
+    assert!(
+        out_repair.status.success(),
+        "fsck --repair failed: {}",
+        String::from_utf8_lossy(&out_repair.stderr)
+    );
+    let repair_stdout = String::from_utf8_lossy(&out_repair.stdout);
+    assert!(repair_stdout.contains("Restored SB_0 from verified Backup Superblock SB_1"));
+
+    // 7. Re-run clean fsck without --repair to confirm SB_0 is permanently healed
+    let out_post_repair = Command::new(bin)
+        .args(["fsck", img_path.to_str().unwrap()])
+        .output()
+        .expect("Failed to execute post-repair fsck");
+    assert!(out_post_repair.status.success());
+
+    // 8. Extract coherent files (extract -v) & assert byte-for-byte Zstd & LZ4 decompression
+    let extract_dir = ws.root.join("restored_v2");
+    let out_extract = Command::new(bin)
+        .args([
+            "extract",
+            img_path.to_str().unwrap(),
+            extract_dir.to_str().unwrap(),
+            "-v",
+        ])
+        .output()
+        .expect("Failed to execute extract");
+    assert!(
+        out_extract.status.success(),
+        "extract failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out_extract.stdout),
+        String::from_utf8_lossy(&out_extract.stderr)
+    );
+
+    let restored_json = extract_dir.join("vault").join("FR-205.json");
+    let restored_pak = extract_dir.join("vault").join("level_01.pak");
+    let quarantined_file = extract_dir.join("quarantine").join("corrupt_noise.bin");
+
+    assert!(restored_json.exists(), "Zstd JSON seed was not extracted");
+    assert!(restored_pak.exists(), "LZ4 .pak asset was not extracted");
+    assert!(
+        !quarantined_file.exists(),
+        "Quarantined file should be excluded unless --include-quarantine is passed"
+    );
+
+    let actual_json = fs::read_to_string(&restored_json).unwrap();
+    assert_eq!(actual_json, json_payload, "Restored Zstd JSON payload mismatch");
+
+    let actual_pak = fs::read(&restored_pak).unwrap();
+    assert_eq!(actual_pak, pak_payload, "Restored LZ4 .pak payload mismatch");
+}
+
+#[test]
+fn test_multipage_btree_split_and_merkle_proof() {
+    let ws = TempWorkspace::new("cucfs_v2_btree_stress");
+    let bin = env!("CARGO_BIN_EXE_cucfs-v2");
+    let img_path = ws.root.join("stress_btree.img");
+
+    assert!(Command::new(bin)
+        .args(["mkfs", img_path.to_str().unwrap(), "64M", "BTREE_STRESS"])
+        .status()
+        .unwrap()
+        .success());
+
+    let batch_dir = ws.root.join("seeds_batch");
+    fs::create_dir_all(&batch_dir).unwrap();
+
+    let mut expected_contents = Vec::with_capacity(65);
+    for idx in 0..65 {
+        let fname = format!("seed_{:03}.json", idx);
+        let body = format!(
+            "{{\"seed_index\": {}, \"manifold\": \"CUCFS-v2.1\", \"law\": \"C = O * E * H * X\", \"payload\": \"{}\"}}",
+            idx,
+            "coherence_invariant_block_".repeat(24)
+        );
+        fs::write(batch_dir.join(&fname), &body).unwrap();
+        expected_contents.push((fname, body));
+    }
+
+    let out_ingest = Command::new(bin)
+        .args([
+            "ingest",
+            img_path.to_str().unwrap(),
+            batch_dir.to_str().unwrap(),
+            "-r",
+            "almanac",
+        ])
+        .output()
+        .expect("Failed to run batch ingest");
+    assert!(
+        out_ingest.status.success(),
+        "Batch ingest failed: {}",
+        String::from_utf8_lossy(&out_ingest.stderr)
+    );
+    let ingest_stdout = String::from_utf8_lossy(&out_ingest.stdout);
+    assert!(
+        ingest_stdout.contains("Coherent Files    : 65 | Quarantined Files: 0"),
+        "Expected 65 coherent files:\n{}",
+        ingest_stdout
+    );
+
+    let out_fsck = Command::new(bin)
+        .args(["fsck", img_path.to_str().unwrap()])
+        .output()
+        .expect("Failed to run fsck on split B+ tree");
+    assert!(out_fsck.status.success());
+
+    let fsck_stdout = String::from_utf8_lossy(&out_fsck.stdout);
+    assert!(
+        fsck_stdout.contains("67 active, 0 quarantined"),
+        "Expected 67 active Stalk records:\n{}",
+        fsck_stdout
+    );
+    assert!(fsck_stdout.contains("fsck_v2 PASSED"));
+
+    let restored_dir = ws.root.join("restored_stress");
+    assert!(Command::new(bin)
+        .args([
+            "extract",
+            img_path.to_str().unwrap(),
+            restored_dir.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap()
+        .success());
+
+    for (fname, expected_body) in &expected_contents {
+        let restored_file = restored_dir.join("almanac").join(fname);
+        assert!(restored_file.exists(), "Missing extracted file: {}", fname);
+        let actual = fs::read_to_string(&restored_file).unwrap();
+        assert_eq!(&actual, expected_body, "Content mismatch on {}", fname);
+    }
+}
+
+#[test]
+fn test_domain_policy_schema_enforcement() {
+    let ws = TempWorkspace::new("cucfs_v2_policy");
+    let bin = env!("CARGO_BIN_EXE_cucfs-v2");
+    let img_path = ws.root.join("policy_test.img");
+
+    assert!(Command::new(bin)
+        .args(["mkfs", img_path.to_str().unwrap(), "32M", "POLICY_TEST"])
+        .status()
+        .unwrap()
+        .success());
+
+    let almanac_dir = ws.root.join("almanac");
+    fs::create_dir_all(&almanac_dir).unwrap();
+
+    // 1. Write directory-scoped `.cucfs_policy.json` requiring `seed_id`, `domain`, and `status`
+    let policy_json = r#"{
+      "policy_id": "almanac-strict-schema-v1",
+      "evaluator": "json_schema",
+      "drift_gate_max": 0.100,
+      "required_json_keys": ["seed_id", "domain", "status"],
+      "min_bytes": 16
+    }"#;
+    fs::write(almanac_dir.join(".cucfs_policy.json"), policy_json).unwrap();
+
+```
+
+Use code with caution.
+
+// 2\. Write a valid JSON seed containing all required keys
+
+let valid\_seed \= r\#"{"seed\_id": "FR-901", "domain": "sheaf\_gluing", "status": "coherent"}"\#;
+
+fs::write(almanac\_dir.join("valid\_seed.json"), valid\_seed).unwrap();
+
+// 3\. Write a syntactically valid JSON file that is MISSING the required "status" key
+
+let incomplete\_seed \= r\#"{"seed\_id": "FR-902", "domain": "sheaf\_gluing"}"\#;
+
+fs::write(almanac\_dir.join("incomplete\_seed.json"), incomplete\_seed).unwrap();
+
+// 4\. Ingest the folder and verify policy gate enforcement
+
+let out\_ingest \= Command::new(bin)
+
+.args(\[
+
+"ingest",
+
+img\_path.to\_str().unwrap(),
+
+almanac\_dir.to\_str().unwrap(),
+
+"-r",
+
+"almanac",
+
+\])
+
+.output()
+
+.expect("Failed to execute policy ingest");
+
+assert\!(
+
+out\_ingest.status.success(),
+
+"Ingest failed: {}",
+
+String::from\_utf8\_lossy(\&out\_ingest.stderr)
+
+);
+
+let ingest\_stdout \= String::from\_utf8\_lossy(\&out\_ingest.stdout);
+
+assert\!(
+
+ingest\_stdout.contains("\[POLICY QUARANTINE\] 'almanac/incomplete\_seed.json'"),
+
+"Expected policy quarantine log:\\n{}",
+
+ingest\_stdout
+
+);
+
+assert\!(
+
+ingest\_stdout.contains("Missing required JSON keys: \["status"\]"),
+
+"Expected missing key diagnostic:\\n{}",
+
+ingest\_stdout
+
+);
+
+// .cucfs\_policy.json \+ valid\_seed.json \= 2 coherent files; incomplete\_seed.json \= 1 quarantined
+
+assert\!(
+
+ingest\_stdout.contains("Coherent Files : 2 \| Quarantined Files: 1"),
+
+"Unexpected policy ingest counts:\\n{}",
+
+ingest\_stdout
+
+);
+
+// 5\. Run fsck to verify both Active and Quarantine B+ trees
+
+let out\_fsck \= Command::new(bin)
+
+.args(\["fsck", img\_path.to\_str().unwrap(), "-v"\])
+
+.output()
+
+.expect("Failed to execute fsck");
+
+assert\!(out\_fsck.status.success());
+
+// 6\. Extract coherent files and verify .cucfs\_policy.json was auto-locked (0444 read-only)
+
+let extract\_dir \= ws.root.join("extracted\_policy");
+
+assert\!(Command::new(bin)
+
+.args(\[
+
+"extract",
+
+img\_path.to\_str().unwrap(),
+
+extract\_dir.to\_str().unwrap(),
+
+\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let restored\_valid \= extract\_dir.join("almanac").join("valid\_seed.json");
+
+let restored\_policy \= extract\_dir.join("almanac").join(".cucfs\_policy.json");
+
+let excluded\_incomplete \= extract\_dir.join("quarantine").join("incomplete\_seed.json");
+
+assert\!(restored\_valid.exists(), "Valid seed should be extracted");
+
+assert\!(restored\_policy.exists(), "Policy file should be extracted");
+
+assert\!(\!excluded\_incomplete.exists(), "Schema-violating file must stay quarantined");
+
+let perms \= fs::metadata(\&restored\_policy).unwrap().permissions();
+
+assert\_eq\!(
+
+perms.mode() & 0o777,
+
+0o444,
+
+"Expected .cucfs\_policy.json to be auto-locked as read-only (0444)"
+
+);
+
+}
+
+````
+
+---
+
+### Run All 3 Integration Tests on Ubuntu
+```bash
+cd cucfs-v2
+cargo test --release -- --nocapture
+````
+
+If you'd like to keep setup\_cucfs\_v2.sh completely up to date so it generates this entire **CUCFS v2.1** crate (including src/btree.rs, src/policy.rs, and all three integration tests in tests/v2\_roundtrip.rs) in one single command, let me know and I'll generate the updated bootstrap script\!
+
+please
+
+Below is the complete, updated **setup\_cucfs\_v2.sh (v2.1)** bootstrap script. Running bash setup\_cucfs\_v2.sh on Ubuntu creates the entire **cucfs-v2** crate—including **src/btree.rs** (dynamic multi-page CUCB B+ trees), **src/policy.rs** (pluggable domain schema & media evaluators), **src/compression.rs** (LZ4/Zstd), **src/mkfs.rs**, **src/ingest.rs**, **src/fsck.rs**, **src/extract.rs**, **src/main.rs**, and all three integration tests in **tests/v2\_roundtrip.rs**—and compiles and tests it automatically.
+
+---
+
+setup\_cucfs\_v2.sh (Complete CUCFS v2.1 Bootstrap Script)
+
+bash
+
+```
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="${1:-cucfs-v2}"
+echo "[1/3] Creating CUCFS v2.1 Rust project structure in './${PROJECT_DIR}'..."
+mkdir -p "${PROJECT_DIR}/src" "${PROJECT_DIR}/tests"
+
+# 1. Cargo.toml
+cat << 'EOF' > "${PROJECT_DIR}/Cargo.toml"
+[package]
+name = "cucfs-v2"
+version = "0.2.1"
+edition = "2021"
+description = "Native high-throughput CUCFS v2.1 daemon with Dynamic CoW B+ Trees, Pluggable Domain Policies, SIMD BLAKE3, and LZ4/Zstd slab compression"
+
+[dependencies]
+blake3 = { version = "1.5", features = ["rayon", "mmap"] }
+bytemuck = { version = "1.16", features = ["derive", "min_const_generics"] }
+fuser = { version = "0.14", features = ["abi-7-40"] }
+libc = "0.2"
+lz4_flex = "0.11"
+memmap2 = "0.9"
+rayon = "1.10"
+uuid = { version = "1.8", features = ["v4"] }
+zstd = "0.13"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+EOF
+
+# 2. src/layout.rs
+cat << 'EOF' > "${PROJECT_DIR}/src/layout.rs"
+use bytemuck::{Pod, Zeroable};
+
+pub const BLOCK_SIZE: usize = 4096;
+pub const MAGIC_V2: [u8; 8] = *b"CUCFS\x02\x00\x00";
+
+pub const FLAG_COHERENT_CLEAN: u32 = 0x01;
+pub const FLAG_ACTIVE_MOUNT: u32 = 0x02;
+pub const FLAG_QUARANTINE_ALERT: u32 = 0x04;
+pub const FLAG_RO_APERTURE_LOCK: u32 = 0x08;
+
+pub const STALK_ACTIVE: u16 = 0x01;
+pub const STALK_INVARIANT_LOCKED: u16 = 0x02;
+pub const STALK_QUARANTINED: u16 = 0x04;
+pub const STALK_APERTURE_STAGED: u16 = 0x08;
+pub const STALK_DIRECTORY: u16 = 0x10;
+
+pub const CODEC_NONE: u16 = 0;
+pub const CODEC_LZ4: u16 = 1;
+pub const CODEC_ZSTD: u16 = 2;
+
+pub const EDGE_ACTIVE: u16 = 0x01;
+pub const EDGE_HARMONIC_LOCK: u16 = 0x02;
+pub const EDGE_CROSS_DIR: u16 = 0x04;
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct SuperblockV2 {
+    pub magic: [u8; 8],
+    pub volume_uuid: [u8; 16],
+    pub volume_label: [u8; 16],
+    pub block_size: u32,
+    pub state_flags: u32,
+    pub generation_epoch: u64,
+    pub total_blocks: u64,
+    pub free_blocks: u64,
+    pub active_ledger_root: u64,
+    pub quarantine_root: u64,
+    pub rag_index_root: u64,
+    pub free_space_root: u64,
+    pub drift_gate_max: f32,
+    pub aperture_c_open: f32,
+    pub aperture_c_hold: f32,
+    pub k_compat: f32,
+    pub lambda_cost: f32,
+    pub global_coherence: f32,
+    pub bekenstein_horizon: f32,
+    pub quarantined_count: u32,
+    pub merkle_root_blake3: [u8; 32],
+    pub prev_sb_blake3: [u8; 32],
+    pub reserved_zero: [u8; 3864],
+    pub superblock_blake3: [u8; 32],
+}
+
+const _: () = assert!(std::mem::size_of::<SuperblockV2>() == BLOCK_SIZE);
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct ExtentRun {
+    pub logical_offset: u64,
+    pub physical_block: u64,
+    pub block_count: u32,
+    pub flags: u16,
+    pub codec: u16,
+}
+
+const _: () = assert!(std::mem::size_of::<ExtentRun>() == 24);
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct StalkRecordV2 {
+    pub stalk_id: u64,
+    pub parent_stalk_id: u64,
+    pub created_ns: u64,
+    pub modified_ns: u64,
+    pub byte_length: u64,
+    pub primary_extent: ExtentRun,
+    pub overflow_extent_blk: u64,
+    pub stalk_flags: u16,
+    pub aperture_state: u16,
+    pub score_o: f32,
+    pub score_e: f32,
+    pub score_h: f32,
+    pub score_x: f32,
+    pub score_c: f32,
+    pub drift_d: f32,
+    pub lsh_band_sig: u32,
+    pub rune_stalk_32: [i8; 32],
+    pub payload_blake3: [u8; 32],
+    pub name_or_uri: [u8; 56],
+    pub record_blake3: [u8; 32],
+}
+
+const _: () = assert!(std::mem::size_of::<StalkRecordV2>() == 256);
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct RagEdgeV2 {
+    pub edge_id: u64,
+    pub src_stalk_id: u64,
+    pub dst_stalk_id: u64,
+    pub resonance_weight: f32,
+    pub phase_delta: f32,
+    pub edge_flags: u16,
+    pub shared_runes: u16,
+    pub created_ns: u64,
+    pub reserved_zero: [u8; 4],
+    pub edge_blake3_128: [u8; 16],
+}
+
+const _: () = assert!(std::mem::size_of::<RagEdgeV2>() == 64);
+
+impl SuperblockV2 {
+    pub fn compute_mac(&self) -> [u8; 32] {
+        let raw = bytemuck::bytes_of(self);
+        *blake3::hash(&raw[..0xFE0]).as_bytes()
+    }
+
+    pub fn verify_mac(&self) -> bool {
+        self.magic == MAGIC_V2 && self.superblock_blake3 == self.compute_mac()
+    }
+}
+
+impl StalkRecordV2 {
+    pub fn compute_mac(&self) -> [u8; 32] {
+        let raw = bytemuck::bytes_of(self);
+        *blake3::hash(&raw[..0xE0]).as_bytes()
+    }
+
+    pub fn verify_mac(&self) -> bool {
+        self.record_blake3 == self.compute_mac()
+    }
+
+    pub fn compute_lsh_sig(runes: &[i8; 32]) -> u32 {
+        let mut sig: u32 = 0;
+        for (i, &r) in runes.iter().enumerate() {
+            if r > 0 {
+                sig |= 1u32 << i;
+            }
+        }
+        sig
+    }
+}
+EOF
+
+# 3. src/btree.rs
+cat << 'EOF' > "${PROJECT_DIR}/src/btree.rs"
+use std::io;
+use bytemuck::{Pod, Zeroable};
+
+use crate::layout::{RagEdgeV2, StalkRecordV2, BLOCK_SIZE};
+
+pub const NODE_INTERNAL: u16 = 1;
+pub const NODE_LEAF_STALK: u16 = 2;
+pub const NODE_LEAF_RAG: u16 = 3;
+
+pub const MAX_INTERNAL_KEYS: usize = 125;
+pub const MAX_STALK_LEAVES: usize = 15;
+pub const MAX_RAG_LEAVES: usize = 62;
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct InternalRoutingEntry {
+    pub key_min: u64,
+    pub child_block: u64,
+    pub child_blake3_128: [u8; 16],
+}
+
+const _: () = assert!(std::mem::size_of::<InternalRoutingEntry>() == 32);
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct BTreePageHeader {
+    pub magic: [u8; 4],
+    pub node_type: u16,
+    pub item_count: u16,
+    pub generation_epoch: u64,
+    pub self_block: u64,
+    pub next_leaf_block: u64,
+    pub prev_leaf_block: u64,
+    pub reserved: [u8; 24],
+}
+
+const _: () = assert!(std::mem::size_of::<BTreePageHeader>() == 64);
+
+pub struct DynamicBlockAllocator {
+    pub total_blocks: u64,
+    pub next_unallocated: u64,
+    pub reclaimed_blocks: Vec<u64>,
+}
+
+impl DynamicBlockAllocator {
+    pub fn new(total_blocks: u64, next_unallocated: u64) -> Self {
+        Self {
+            total_blocks,
+            next_unallocated,
+            reclaimed_blocks: Vec::new(),
+        }
+    }
+
+    pub fn alloc_block(&mut self) -> io::Result<u64> {
+        if let Some(blk) = self.reclaimed_blocks.pop() {
+            return Ok(blk);
+        }
+        if self.next_unallocated >= self.total_blocks.saturating_sub(1) {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "Dynamic block pool exhausted (no free 4 KiB blocks available)",
+            ));
+        }
+        let blk = self.next_unallocated;
+        self.next_unallocated += 1;
+        Ok(blk)
+    }
+
+    pub fn alloc_contiguous(&mut self, count: u64) -> io::Result<u64> {
+        if count == 0 {
+            return Ok(0);
+        }
+        if self.next_unallocated + count > self.total_blocks.saturating_sub(1) {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "Insufficient contiguous blocks remaining on volume",
+            ));
+        }
+        let start = self.next_unallocated;
+        self.next_unallocated += count;
+        Ok(start)
+    }
+
+    pub fn free_block(&mut self, blk: u64) {
+        if blk >= 2 && blk < self.total_blocks.saturating_sub(1) {
+            self.reclaimed_blocks.push(blk);
+        }
+    }
+
+    pub fn free_count(&self) -> u64 {
+        let tail_free = self
+            .total_blocks
+            .saturating_sub(1)
+            .saturating_sub(self.next_unallocated);
+        tail_free + (self.reclaimed_blocks.len() as u64)
+    }
+}
+
+pub fn pack_stalk_leaf_page(
+    self_block: u64,
+    epoch: u64,
+    prev_leaf: u64,
+    next_leaf: u64,
+    records: &[StalkRecordV2],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if records.len() > MAX_STALK_LEAVES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Stalk leaf page exceeded max 15 records",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_LEAF_STALK,
+        item_count: records.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: next_leaf,
+        prev_leaf_block: prev_leaf,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, rec) in records.iter().enumerate() {
+        let off = 64 + i * 256;
+        page[off..off + 256].copy_from_slice(bytemuck::bytes_of(rec));
+    }
+
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+pub fn pack_rag_leaf_page(
+    self_block: u64,
+    epoch: u64,
+    prev_leaf: u64,
+    next_leaf: u64,
+    edges: &[RagEdgeV2],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if edges.len() > MAX_RAG_LEAVES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "RAG leaf page exceeded max 62 edges",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_LEAF_RAG,
+        item_count: edges.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: next_leaf,
+        prev_leaf_block: prev_leaf,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, edge) in edges.iter().enumerate() {
+        let off = 64 + i * 64;
+        page[off..off + 64].copy_from_slice(bytemuck::bytes_of(edge));
+    }
+
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+pub fn pack_internal_node_page(
+    self_block: u64,
+    epoch: u64,
+    entries: &[InternalRoutingEntry],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if entries.len() > MAX_INTERNAL_KEYS {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+```
+
+Use code with caution.
+
+"Internal routing page exceeded max 125 keys",
+
+));
+
+}
+
+let mut page \= \[0u8; BLOCK\_SIZE\];
+
+let hdr \= BTreePageHeader {
+
+magic: \*b"CUCB",
+
+node\_type: NODE\_INTERNAL,
+
+item\_count: entries.len() as u16,
+
+generation\_epoch: epoch,
+
+self\_block,
+
+next\_leaf\_block: 0,
+
+prev\_leaf\_block: 0,
+
+reserved: \[0u8; 24\],
+
+};
+
+page\[..64\].copy\_from\_slice(bytemuck::bytes\_of(\&hdr));
+
+for (i, entry) in entries.iter().enumerate() {
+
+let off \= 64 \+ i \* 32;
+
+page\[off..off \+ 32\].copy\_from\_slice(bytemuck::bytes\_of(entry));
+
+}
+
+let mac \= \*blake3::hash(\&page\[..0xFE0\]).as\_bytes();
+
+page\[0xFE0..0x1000\].copy\_from\_slice(\&mac);
+
+Ok((page, mac))
+
+}
+
+pub fn verify\_btree\_page(page: &\[u8\]) \-\> Result\<BTreePageHeader, String\> {
+
+if page.len() \!= BLOCK\_SIZE {
+
+return Err("Invalid B+ Tree page length".into());
+
+}
+
+let hdr: BTreePageHeader \= \*bytemuck::from\_bytes(\&page\[..64\]);
+
+if \&hdr.magic \!= b"CUCB" {
+
+return Err("Invalid B+ Tree page magic (expected 'CUCB')".into());
+
+}
+
+let computed\_mac \= \*blake3::hash(\&page\[..0xFE0\]).as\_bytes();
+
+if page\[0xFE0..0x1000\] \!= computed\_mac {
+
+return Err(format\!(
+
+"B+ Tree page at block {} failed 256-bit BLAKE3 MAC",
+
+hdr.self\_block
+
+));
+
+}
+
+Ok(hdr)
+
+}
+
+fn build\_internal\_hierarchy(
+
+mmap: \&mut \[u8\],
+
+alloc: \&mut DynamicBlockAllocator,
+
+epoch: u64,
+
+mut current\_level: Vec,
+
+) \-\> io::Result\<(u64, \[u8; 32\])\> {
+
+if current\_level.len() \== 1 {
+
+let root\_blk \= current\_level\[0\].child\_block;
+
+let page\_off \= (root\_blk as usize) \* BLOCK\_SIZE;
+
+let mut root\_mac \= \[0u8; 32\];
+
+root\_mac.copy\_from\_slice(\&mmap\[page\_off \+ 0xFE0..page\_off \+ 0x1000\]);
+
+return Ok((root\_blk, root\_mac));
+
+}
+
+while current\_level.len() \> 1 {
+
+let mut next\_level \= Vec::new();
+
+for chunk in current\_level.chunks(MAX\_INTERNAL\_KEYS) {
+
+let node\_blk \= alloc.alloc\_block()?;
+
+let (page, mac) \= pack\_internal\_node\_page(node\_blk, epoch, chunk)?;
+
+let off \= (node\_blk as usize) \* BLOCK\_SIZE;
+
+mmap\[off..off \+ BLOCK\_SIZE\].copy\_from\_slice(\&page);
+
+let mut mac\_128 \= \[0u8; 16\];
+
+mac\_128.copy\_from\_slice(\&mac\[..16\]);
+
+next\_level.push(InternalRoutingEntry {
+
+key\_min: chunk\[0\].key\_min,
+
+child\_block: node\_blk,
+
+child\_blake3\_128: mac\_128,
+
+});
+
+}
+
+current\_level \= next\_level;
+
+}
+
+let root\_blk \= current\_level\[0\].child\_block;
+
+let page\_off \= (root\_blk as usize) \* BLOCK\_SIZE;
+
+let mut root\_mac \= \[0u8; 32\];
+
+root\_mac.copy\_from\_slice(\&mmap\[page\_off \+ 0xFE0..page\_off \+ 0x1000\]);
+
+Ok((root\_blk, root\_mac))
+
+}
+
+pub fn write\_stalk\_btree(
+
+mmap: \&mut \[u8\],
+
+alloc: \&mut DynamicBlockAllocator,
+
+epoch: u64,
+
+records: &\[StalkRecordV2\],
+
+) \-\> io::Result\<(u64, \[u8; 32\])\> {
+
+if records.is\_empty() {
+
+let blk \= alloc.alloc\_block()?;
+
+let (page, mac) \= pack\_stalk\_leaf\_page(blk, epoch, 0, 0, &\[\])?;
+
+let off \= (blk as usize) \* BLOCK\_SIZE;
+
+mmap\[off..off \+ BLOCK\_SIZE\].copy\_from\_slice(\&page);
+
+return Ok((blk, mac));
+
+}
+
+let chunks: Vec\<&\[StalkRecordV2\]\> \= records.chunks(MAX\_STALK\_LEAVES).collect();
+
+let mut leaf\_blocks \= Vec::with\_capacity(chunks.len());
+
+for \_ in 0..chunks.len() {
+
+leaf\_blocks.push(alloc.alloc\_block()?);
+
+}
+
+let mut level\_entries \= Vec::with\_capacity(chunks.len());
+
+for (i, chunk) in chunks.iter().enumerate() {
+
+let self\_blk \= leaf\_blocks\[i\];
+
+let prev\_blk \= if i \> 0 { leaf\_blocks\[i \- 1\] } else { 0 };
+
+let next\_blk \= if i \+ 1 \< leaf\_blocks.len() {
+
+leaf\_blocks\[i \+ 1\]
+
+} else {
+
+0
+
+};
+
+let (page, mac) \= pack\_stalk\_leaf\_page(self\_blk, epoch, prev\_blk, next\_blk, chunk)?;
+
+let off \= (self\_blk as usize) \* BLOCK\_SIZE;
+
+mmap\[off..off \+ BLOCK\_SIZE\].copy\_from\_slice(\&page);
+
+let mut mac\_128 \= \[0u8; 16\];
+
+mac\_128.copy\_from\_slice(\&mac\[..16\]);
+
+level\_entries.push(InternalRoutingEntry {
+
+key\_min: chunk\[0\].stalk\_id,
+
+child\_block: self\_blk,
+
+child\_blake3\_128: mac\_128,
+
+});
+
+}
+
+build\_internal\_hierarchy(mmap, alloc, epoch, level\_entries)
+
+}
+
+pub fn write\_rag\_btree(
+
+mmap: \&mut \[u8\],
+
+alloc: \&mut DynamicBlockAllocator,
+
+epoch: u64,
+
+edges: &\[RagEdgeV2\],
+
+) \-\> io::Result\<(u64, \[u8; 32\])\> {
+
+if edges.is\_empty() {
+
+let blk \= alloc.alloc\_block()?;
+
+let (page, mac) \= pack\_rag\_leaf\_page(blk, epoch, 0, 0, &\[\])?;
+
+let off \= (blk as usize) \* BLOCK\_SIZE;
+
+mmap\[off..off \+ BLOCK\_SIZE\].copy\_from\_slice(\&page);
+
+return Ok((blk, mac));
+
+}
+
+let chunks: Vec\<&\[RagEdgeV2\]\> \= edges.chunks(MAX\_RAG\_LEAVES).collect();
+
+let mut leaf\_blocks \= Vec::with\_capacity(chunks.len());
+
+for \_ in 0..chunks.len() {
+
+leaf\_blocks.push(alloc.alloc\_block()?);
+
+}
+
+let mut level\_entries \= Vec::with\_capacity(chunks.len());
+
+for (i, chunk) in chunks.iter().enumerate() {
+
+let self\_blk \= leaf\_blocks\[i\];
+
+let prev\_blk \= if i \> 0 { leaf\_blocks\[i \- 1\] } else { 0 };
+
+let next\_blk \= if i \+ 1 \< leaf\_blocks.len() {
+
+leaf\_blocks\[i \+ 1\]
+
+} else {
+
+0
+
+};
+
+let (page, mac) \= pack\_rag\_leaf\_page(self\_blk, epoch, prev\_blk, next\_blk, chunk)?;
+
+let off \= (self\_blk as usize) \* BLOCK\_SIZE;
+
+mmap\[off..off \+ BLOCK\_SIZE\].copy\_from\_slice(\&page);
+
+let mut mac\_128 \= \[0u8; 16\];
+
+mac\_128.copy\_from\_slice(\&mac\[..16\]);
+
+level\_entries.push(InternalRoutingEntry {
+
+key\_min: chunk\[0\].edge\_id,
+
+child\_block: self\_blk,
+
+child\_blake3\_128: mac\_128,
+
+});
+
+}
+
+build\_internal\_hierarchy(mmap, alloc, epoch, level\_entries)
+
+}
+
+pub fn read\_all\_stalks\_from\_btree(
+
+mmap: &\[u8\],
+
+root\_block: u64,
+
+total\_blocks: u64,
+
+) \-\> Result\<(Vec, Vec, \[u8; 32\]), String\> {
+
+let mut out\_records \= Vec::new();
+
+let mut visited\_blocks \= Vec::new();
+
+fn walk(
+
+mmap: &\[u8\],
+
+blk: u64,
+
+total\_blocks: u64,
+
+expected\_mac\_128: Option\<\[u8; 16\]\>,
+
+out: \&mut Vec,
+
+visited: \&mut Vec,
+
+) \-\> Result\<\[u8; 32\], String\> {
+
+if blk \== 0 \|\| blk \>= total\_blocks {
+
+return Err(format\!("B+ Tree pointer out of bounds: block {}", blk));
+
+}
+
+let off \= (blk as usize) \* BLOCK\_SIZE;
+
+let page \= \&mmap\[off..off \+ BLOCK\_SIZE\];
+
+let hdr \= verify\_btree\_page(page)?;
+
+let mut page\_mac \= \[0u8; 32\];
+
+page\_mac.copy\_from\_slice(\&page\[0xFE0..0x1000\]);
+
+if let Some(exp) \= expected\_mac\_128 {
+
+if page\_mac\[..16\] \!= exp {
+
+return Err(format\!("Merkle pointer mismatch at B+ Tree block {}", blk));
+
+}
+
+}
+
+visited.push(blk);
+
+match hdr.node\_type {
+
+NODE\_INTERNAL \=\> {
+
+let count \= hdr.item\_count as usize;
+
+if count \> MAX\_INTERNAL\_KEYS {
+
+return Err(format\!("Corrupt internal key count {} at block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let e\_off \= 64 \+ i \* 32;
+
+let entry: \&InternalRoutingEntry \= bytemuck::from\_bytes(\&page\[e\_off..e\_off \+ 32\]);
+
+walk(
+
+mmap,
+
+entry.child\_block,
+
+total\_blocks,
+
+Some(entry.child\_blake3\_128),
+
+out,
+
+visited,
+
+)?;
+
+}
+
+}
+
+NODE\_LEAF\_STALK \=\> {
+
+let count \= hdr.item\_count as usize;
+
+if count \> MAX\_STALK\_LEAVES {
+
+return Err(format\!("Corrupt stalk leaf count {} at block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let r\_off \= 64 \+ i \* 256;
+
+let rec: \&StalkRecordV2 \= bytemuck::from\_bytes(\&page\[r\_off..r\_off \+ 256\]);
+
+if rec.stalk\_id \> 0 {
+
+out.push(\*rec);
+
+}
+
+}
+
+}
+
+other \=\> {
+
+return Err(format\!("Unexpected node\_type {} at block {}", other, blk));
+
+}
+
+}
+
+Ok(page\_mac)
+
+}
+
+let root\_mac \= walk(mmap, root\_block, total\_blocks, None, \&mut out\_records, \&mut visited\_blocks)?;
+
+Ok((out\_records, visited\_blocks, root\_mac))
+
+}
+
+pub fn read\_all\_rag\_edges\_from\_btree(
+
+mmap: &\[u8\],
+
+root\_block: u64,
+
+total\_blocks: u64,
+
+) \-\> Result\<(Vec, Vec), String\> {
+
+let mut out\_edges \= Vec::new();
+
+let mut visited\_blocks \= Vec::new();
+
+fn walk(
+
+mmap: &\[u8\],
+
+blk: u64,
+
+total\_blocks: u64,
+
+expected\_mac\_128: Option\<\[u8; 16\]\>,
+
+out: \&mut Vec,
+
+visited: \&mut Vec,
+
+) \-\> Result\<(), String\> {
+
+if blk \== 0 \|\| blk \>= total\_blocks {
+
+return Err(format\!("RAG B+ Tree pointer out of bounds: block {}", blk));
+
+}
+
+let off \= (blk as usize) \* BLOCK\_SIZE;
+
+let page \= \&mmap\[off..off \+ BLOCK\_SIZE\];
+
+let hdr \= verify\_btree\_page(page)?;
+
+if let Some(exp) \= expected\_mac\_128 {
+
+if page\[0xFE0..0xFF0\] \!= exp {
+
+return Err(format\!("Merkle pointer mismatch at RAG block {}", blk));
+
+}
+
+}
+
+visited.push(blk);
+
+match hdr.node\_type {
+
+NODE\_INTERNAL \=\> {
+
+let count \= hdr.item\_count as usize;
+
+if count \> MAX\_INTERNAL\_KEYS {
+
+return Err(format\!("Corrupt internal key count {} at RAG block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let e\_off \= 64 \+ i \* 32;
+
+let entry: \&InternalRoutingEntry \= bytemuck::from\_bytes(\&page\[e\_off..e\_off \+ 32\]);
+
+walk(
+
+mmap,
+
+entry.child\_block,
+
+total\_blocks,
+
+Some(entry.child\_blake3\_128),
+
+out,
+
+visited,
+
+)?;
+
+}
+
+}
+
+NODE\_LEAF\_RAG \=\> {
+
+let count \= hdr.item\_count as usize;
+
+if count \> MAX\_RAG\_LEAVES {
+
+return Err(format\!("Corrupt RAG leaf count {} at block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let e\_off \= 64 \+ i \* 64;
+
+let edge: \&RagEdgeV2 \= bytemuck::from\_bytes(\&page\[e\_off..e\_off \+ 64\]);
+
+if edge.edge\_id \> 0 {
+
+out.push(\*edge);
+
+}
+
+}
+
+}
+
+other \=\> {
+
+return Err(format\!("Unexpected node\_type {} at RAG block {}", other, blk));
+
+}
+
+}
+
+Ok(())
+
+}
+
+walk(mmap, root\_block, total\_blocks, None, \&mut out\_edges, \&mut visited\_blocks)?;
+
+Ok((out\_edges, visited\_blocks))
+
+}
+
+EOF
+
+4\. src/compression.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/compression.rs"
+
+use std::io;
+
+use crate::layout::{BLOCK\_SIZE, CODEC\_LZ4, CODEC\_NONE, CODEC\_ZSTD};
+
+pub const SLAB\_SIZE: usize \= 64 \* 1024;
+
+const MIN\_SAVINGS\_NUMERATOR: usize \= 7;
+
+const MIN\_SAVINGS\_DENOMINATOR: usize \= 8;
+
+\#\[derive(Copy, Clone, Debug, PartialEq, Eq)\]
+
+pub enum CompressionProfile {
+
+Disabled,
+
+GamingLz4,
+
+ArchiveZstd { level: i32 },
+
+}
+
+\#\[derive(Debug)\]
+
+pub struct CompressedSlab {
+
+pub codec: u16,
+
+pub original\_len: u32,
+
+pub data: Vec,
+
+}
+
+pub fn is\_precompressed\_magic(header: &\[u8\]) \-\> bool {
+
+if header.len() \< 4 {
+
+return false;
+
+}
+
+if header.starts\_with(&\[0x28, 0xB5, 0x2F, 0xFD\])
+
+\|\| header.starts\_with(&\[0x04, 0x22, 0x4D, 0x18\])
+
+\|\| header.starts\_with(&\[0x1A, 0x45, 0xDF, 0xA3\])
+
+\|\| header.starts\_with(b"PK\\x03\\x04")
+
+\|\| header.starts\_with(&\[0x89, b'P', b'N', b'G'\])
+
+{
+
+return true;
+
+}
+
+if header.len() \>= 8 && \&header\[4..8\] \== b"ftyp" {
+
+return true;
+
+}
+
+false
+
+}
+
+pub fn select\_profile\_for\_uri(uri: \&str, header: &\[u8\]) \-\> CompressionProfile {
+
+if is\_precompressed\_magic(header) {
+
+return CompressionProfile::Disabled;
+
+}
+
+let lower \= uri.to\_ascii\_lowercase();
+
+if lower.ends\_with(".mp4")
+
+\|\| lower.ends\_with(".mkv")
+
+\|\| lower.ends\_with(".webm")
+
+\|\| lower.ends\_with(".zst")
+
+\|\| lower.ends\_with(".lz4")
+
+\|\| lower.ends\_with(".png")
+
+\|\| lower.ends\_with(".jpg")
+
+\|\| lower.ends\_with(".jpeg")
+
+{
+
+CompressionProfile::Disabled
+
+} else if lower.ends\_with(".pak")
+
+\|\| lower.ends\_with(".nca")
+
+\|\| lower.ends\_with(".dds")
+
+\|\| lower.ends\_with(".bin")
+
+\|\| lower.ends\_with(".asset")
+
+\|\| lower.ends\_with(".mesh")
+
+{
+
+CompressionProfile::GamingLz4
+
+} else {
+
+CompressionProfile::ArchiveZstd { level: 3 }
+
+}
+
+}
+
+pub fn compress\_slab(raw: &\[u8\], profile: CompressionProfile) \-\> io::Result {
+
+let orig\_len \= raw.len();
+
+if orig\_len \== 0 \|\| profile \== CompressionProfile::Disabled \|\| is\_precompressed\_magic(raw) {
+
+return Ok(CompressedSlab {
+
+codec: CODEC\_NONE,
+
+original\_len: orig\_len as u32,
+
+data: raw.to\_vec(),
+
+});
+
+}
+
+let (codec, compressed\_body) \= match profile {
+
+CompressionProfile::Disabled \=\> unreachable\!(),
+
+CompressionProfile::GamingLz4 \=\> (CODEC\_LZ4, lz4\_flex::compress\_prepend\_size(raw)),
+
+CompressionProfile::ArchiveZstd { level } \=\> {
+
+let body \= zstd::bulk::compress(raw, level)?;
+
+let mut framed \= Vec::with\_capacity(4 \+ body.len());
+
+framed.extend\_from\_slice(&(orig\_len as u32).to\_le\_bytes());
+
+framed.extend\_from\_slice(\&body);
+
+(CODEC\_ZSTD, framed)
+
+}
+
+};
+
+let threshold \= (orig\_len \* MIN\_SAVINGS\_NUMERATOR) / MIN\_SAVINGS\_DENOMINATOR;
+
+if compressed\_body.len() \< threshold {
+
+Ok(CompressedSlab {
+
+codec,
+
+original\_len: orig\_len as u32,
+
+data: compressed\_body,
+
+})
+
+} else {
+
+Ok(CompressedSlab {
+
+codec: CODEC\_NONE,
+
+original\_len: orig\_len as u32,
+
+data: raw.to\_vec(),
+
+})
+
+}
+
+}
+
+pub fn decompress\_slab(stored: &\[u8\], codec: u16, expected\_len: usize) \-\> io::Result\<Vec\> {
+
+match codec {
+
+CODEC\_NONE \=\> {
+
+let end \= expected\_len.min(stored.len());
+
+Ok(stored\[..end\].to\_vec())
+
+}
+
+CODEC\_LZ4 \=\> lz4\_flex::decompress\_size\_prepended(stored)
+
+.map\_err(\|e\| io::Error::new(io::ErrorKind::InvalidData, format\!("LZ4 decode error: {}", e))),
+
+CODEC\_ZSTD \=\> {
+
+if stored.len() \< 4 {
+
+return Err(io::Error::new(io::ErrorKind::InvalidData, "Truncated Zstd slab header"));
+
+}
+
+let orig\_len \= u32::from\_le\_bytes(\[stored\[0\], stored\[1\], stored\[2\], stored\[3\]\]) as usize;
+
+zstd::bulk::decompress(\&stored\[4..\], orig\_len.max(expected\_len))
+
+}
+
+unknown \=\> Err(io::Error::new(
+
+io::ErrorKind::InvalidInput,
+
+format\!("Unsupported ExtentRun compression codec: {}", unknown),
+
+)),
+
+}
+
+}
+
+pub fn blocks\_for\_slab(compressed\_len: usize) \-\> u32 {
+
+compressed\_len.max(1).div\_ceil(BLOCK\_SIZE) as u32
+
+}
+
+EOF
+
+5\. src/policy.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/policy.rs"
+
+use std::fs;
+
+use std::path::Path;
+
+use std::process::Command;
+
+use crate::compression::is\_precompressed\_magic;
+
+pub const POLICY\_FILENAME: \&str \= ".cucfs\_policy.json";
+
+\#\[derive(Clone, Debug)\]
+
+pub struct DomainPolicy {
+
+pub policy\_name: String,
+
+pub evaluator: String,
+
+pub drift\_gate\_max: f32,
+
+pub required\_keys: Vec,
+
+pub min\_bytes: usize,
+
+pub auto\_lock\_on\_pass: bool,
+
+pub linter\_cmd: Option,
+
+}
+
+impl DomainPolicy {
+
+pub fn with\_default\_drift(default\_drift\_max: f32) \-\> Self {
+
+Self {
+
+policy\_name: "default-universal".to\_string(),
+
+evaluator: "auto".to\_string(),
+
+drift\_gate\_max: default\_drift\_max,
+
+required\_keys: Vec::new(),
+
+min\_bytes: 1,
+
+auto\_lock\_on\_pass: false,
+
+linter\_cmd: None,
+
+}
+
+}
+
+pub fn from\_json\_str(raw: \&str, fallback\_drift: f32) \-\> Self {
+
+let mut pol \= Self::with\_default\_drift(fallback\_drift);
+
+if let Some(v) \= extract\_json\_string(raw, "policy\_id") {
+
+pol.policy\_name \= v;
+
+}
+
+if let Some(v) \= extract\_json\_string(raw, "evaluator") {
+
+pol.evaluator \= v;
+
+}
+
+if let Some(v) \= extract\_json\_f32(raw, "drift\_gate\_max") {
+
+pol.drift\_gate\_max \= v;
+
+}
+
+if let Some(v) \= extract\_json\_usize(raw, "min\_bytes") {
+
+pol.min\_bytes \= v;
+
+}
+
+if let Some(v) \= extract\_json\_bool(raw, "auto\_lock\_on\_pass") {
+
+pol.auto\_lock\_on\_pass \= v;
+
+}
+
+if let Some(v) \= extract\_json\_string(raw, "linter\_cmd") {
+
+if \!v.is\_empty() {
+
+pol.linter\_cmd \= Some(v);
+
+}
+
+}
+
+if let Some(keys) \= extract\_json\_string\_array(raw, "required\_json\_keys") {
+
+pol.required\_keys \= keys;
+
+}
+
+pol
+
+}
+
+}
+
+pub fn resolve\_policy\_for\_path(
+
+file\_path: \&Path,
+
+root\_bound: \&Path,
+
+volume\_drift\_max: f32,
+
+) \-\> DomainPolicy {
+
+let mut cursor \= if file\_path.is\_dir() {
+
+Some(file\_path)
+
+} else {
+
+file\_path.parent()
+
+};
+
+while let Some(dir) \= cursor {
+
+let candidate \= dir.join(POLICY\_FILENAME);
+
+if candidate.is\_file() {
+
+if let Ok(content) \= fs::read\_to\_string(\&candidate) {
+
+return DomainPolicy::from\_json\_str(\&content, volume\_drift\_max);
+
+}
+
+}
+
+if dir \== root\_bound {
+
+break;
+
+}
+
+cursor \= dir.parent();
+
+}
+
+DomainPolicy::with\_default\_drift(volume\_drift\_max)
+
+}
+
+\#\[derive(Clone, Debug)\]
+
+pub struct EvaluationOutcome {
+
+pub scores: (f32, f32, f32, f32),
+
+pub drift\_d: f32,
+
+pub runes: \[i8; 32\],
+
+pub payload\_blake3: \[u8; 32\],
+
+pub diagnostic: String,
+
+}
+
+pub trait CoherenceEvaluator {
+
+fn evaluate(\&self, uri: \&str, payload: &\[u8\], policy: \&DomainPolicy) \-\> EvaluationOutcome;
+
+}
+
+pub struct JsonStructureEvaluator;
+
+impl CoherenceEvaluator for JsonStructureEvaluator {
+
+fn evaluate(\&self, *uri: \&str, payload: &\[u8\], policy: \&DomainPolicy) \-\> EvaluationOutcome {*
+
+*let digest \= \*blake3::hash(payload).as\_bytes();*
+
+*let text \= match std::str::from\_utf8(payload) {*
+
+*Ok(t) \=\> t.trim(),*
+
+*Err(*) \=\> {
+
+return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON");
+
+}
+
+};
+
+let valid\_enclosure \= (text.starts\_with('{') && text.ends\_with('}'))
+
+\|\| (text.starts\_with('\[') && text.ends\_with('\]'));
+
+let balanced \= check\_balanced\_delimiters(text);
+
+if \!valid\_enclosure \|\| \!balanced \|\| text.len() \< policy.min\_bytes {
+
+return build\_outcome(
+
+(0.65, 0.55, 1.0, 0.85),
+
+0.310,
+
+digest,
+
+"Malformed JSON enclosure or unbalanced braces",
+
+);
+
+}
+
+let mut missing\_keys \= Vec::new();
+
+for key in \&policy.required\_keys {
+
+let needle \= format\!(""{}"", key);
+
+if \!text.contains(\&needle) {
+
+missing\_keys.push(key.as\_str());
+
+}
+
+}
+
+if \!missing\_keys.is\_empty() {
+
+let penalty \= (missing\_keys.len() as f32) \* 0.15;
+
+let score\_x \= (1.0 \- penalty).max(0.40);
+
+let drift \= (0.18 \+ penalty \* 0.5).min(1.0);
+
+return build\_outcome(
+
+(0.95, 0.90, 1.0, score\_x),
+
+drift,
+
+digest,
+
+\&format\!("Missing required JSON keys: {:?}", missing\_keys),
+
+);
+
+}
+
+build\_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
+
+}
+
+}
+
+pub struct MediaAssetEvaluator;
+
+impl CoherenceEvaluator for MediaAssetEvaluator {
+
+fn evaluate(\&self, uri: \&str, payload: &\[u8\], policy: \&DomainPolicy) \-\> EvaluationOutcome {
+
+let digest \= \*blake3::hash(payload).as\_bytes();
+
+if payload.len() \< policy.min\_bytes.max(16) {
+
+return build\_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
+
+}
+
+let lower \= uri.to\_ascii\_lowercase();
+
+let header\_ok \= is\_precompressed\_magic(payload)
+
+\|\| payload.starts\_with(b"DDS ")
+
+\|\| payload.starts\_with(b"RIFF")
+
+\|\| payload.starts\_with(b"OggS")
+
+\|\| lower.ends\_with(".pak")
+
+\|\| lower.ends\_with(".nca");
+
+if \!header\_ok {
+
+return build\_outcome(
+
+(0.60, 0.70, 1.0, 0.80),
+
+0.280,
+
+digest,
+
+"Unrecognized or corrupted media magic signature",
+
+);
+
+}
+
+let tail \= \&payload\[payload.len().saturating\_sub(64)..\];
+
+if tail.iter().all(\|\&b\| b \== 0\) && payload.len() \> 4096 {
+
+return build\_outcome(
+
+(0.75, 0.72, 1.0, 0.85),
+
+0.210,
+
+digest,
+
+"Suspected incomplete render (all-zero trailing block)",
+
+);
+
+}
+
+build\_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
+
+}
+
+}
+
+pub struct CsvTabularEvaluator;
+
+impl CoherenceEvaluator for CsvTabularEvaluator {
+
+fn evaluate(\&self, \_uri: \&str, payload: &\[u8\], *policy: \&DomainPolicy) \-\> EvaluationOutcome {*
+
+*let digest \= \*blake3::hash(payload).as\_bytes();*
+
+*let text \= match std::str::from\_utf8(payload) {*
+
+*Ok(t) \=\> t,*
+
+*Err(*) \=\> return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
+
+};
+
+let mut lines \= text.lines().filter(\|l\| \!l.trim().is\_empty());
+
+let header \= match lines.next() {
+
+Some(h) \=\> h,
+
+None \=\> return build\_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
+
+};
+
+let expected\_cols \= header.split(',').count();
+
+if expected\_cols \< 2 {
+
+return build\_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
+
+}
+
+let mut bad\_rows \= 0usize;
+
+let mut total\_rows \= 0usize;
+
+for row in lines {
+
+total\_rows \+= 1;
+
+if row.split(',').count() \!= expected\_cols {
+
+bad\_rows \+= 1;
+
+}
+
+}
+
+if bad\_rows \> 0 {
+
+let err\_ratio \= (bad\_rows as f32) / (total\_rows.max(1) as f32);
+
+let drift \= (0.16 \+ err\_ratio \* 0.5).min(1.0);
+
+return build\_outcome(
+
+(0.80, 0.70, 1.0, 0.75),
+
+drift,
+
+digest,
+
+\&format\!("CSV column mismatch in {}/{} rows", bad\_rows, total\_rows),
+
+);
+
+}
+
+build\_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
+
+}
+
+}
+
+pub struct CodeSyntaxEvaluator;
+
+impl CoherenceEvaluator for CodeSyntaxEvaluator {
+
+fn evaluate(\&self, \_uri: \&str, payload: &\[u8\], *policy: \&DomainPolicy) \-\> EvaluationOutcome {*
+
+*let digest \= \*blake3::hash(payload).as\_bytes();*
+
+*let text \= match std::str::from\_utf8(payload) {*
+
+*Ok(t) \=\> t,*
+
+*Err(*) \=\> return build\_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source"),
+
+};
+
+if text.contains("\<\<\<\<\<\<\< ") \|\| text.contains("=======\\n") \|\| text.contains("\>\>\>\>\>\>\> ") {
+
+return build\_outcome(
+
+(0.50, 0.60, 1.0, 0.50),
+
+0.480,
+
+digest,
+
+"Unresolved Git merge conflict markers detected",
+
+);
+
+}
+
+if \!check\_balanced\_delimiters(text) {
+
+return build\_outcome(
+
+(0.85, 0.75, 1.0, 0.75),
+
+0.195,
+
+digest,
+
+"Unbalanced braces/parentheses in code file",
+
+);
+
+}
+
+build\_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
+
+}
+
+}
+
+pub fn evaluate\_with\_policy(uri: \&str, payload: &\[u8\], policy: \&DomainPolicy) \-\> EvaluationOutcome {
+
+let lower \= uri.to\_ascii\_lowercase();
+
+let mode \= if policy.evaluator \== "auto" {
+
+if lower.ends\_with(".json") {
+
+"json\_schema"
+
+} else if lower.ends\_with(".csv") {
+
+"csv\_tabular"
+
+} else if lower.ends\_with(".rs") \|\| lower.ends\_with(".py") \|\| lower.ends\_with(".js") \|\| lower.ends\_with(".ts") {
+
+"code\_syntax"
+
+} else if lower.ends\_with(".mp4") \|\| lower.ends\_with(".mkv") \|\| lower.ends\_with(".png") \|\| lower.ends\_with(".pak") \|\| lower.ends\_with(".dds") {
+
+"media\_header"
+
+} else {
+
+"generic"
+
+}
+
+} else {
+
+policy.evaluator.as\_str()
+
+};
+
+let mut outcome \= match mode {
+
+"json\_schema" \=\> JsonStructureEvaluator.evaluate(uri, payload, policy),
+
+"media\_header" \=\> MediaAssetEvaluator.evaluate(uri, payload, policy),
+
+"csv\_tabular" \=\> CsvTabularEvaluator.evaluate(uri, payload, policy),
+
+"code\_syntax" \=\> CodeSyntaxEvaluator.evaluate(uri, payload, policy),
+
+\_ \=\> {
+
+let digest \= \*blake3::hash(payload).as\_bytes();
+
+let utf8\_ok \= std::str::from\_utf8(payload).is\_ok();
+
+let o \= if utf8\_ok { 1.0 } else { 0.85 };
+
+build\_outcome((o, 0.96, 1.0, 0.95), 1.0 \- (o \* 0.96), digest, "Generic coherence check")
+
+}
+
+};
+
+if let Some(cmd\_str) \= \&policy.linter\_cmd {
+
+if let Ok(status) \= Command::new("sh").arg("-c").arg(cmd\_str).status() {
+
+if \!status.success() {
+
+outcome.scores.3 \= 0.50;
+
+outcome.drift\_d \= 0.350;
+
+outcome.diagnostic \= format\!("External linter '{}' failed", cmd\_str);
+
+}
+
+}
+
+}
+
+outcome
+
+}
+
+fn check\_balanced\_delimiters(text: \&str) \-\> bool {
+
+let mut stack \= Vec::new();
+
+let mut in\_string \= false;
+
+let mut escape \= false;
+
+for ch in text.chars() {
+
+if in\_string {
+
+if escape {
+
+escape \= false;
+
+} else if ch \== '\\' {
+
+escape \= true;
+
+} else if ch \== '"' {
+
+in\_string \= false;
+
+}
+
+continue;
+
+}
+
+match ch {
+
+'"' \=\> in\_string \= true,
+
+'{' \| '\[' \| '(' \=\> stack.push(ch),
+
+'}' \=\> if stack.pop() \!= Some('{') { return false; },
+
+'\]' \=\> if stack.pop() \!= Some('\[') { return false; },
+
+')' \=\> if stack.pop() \!= Some('(') { return false; },
+
+\_ \=\> {}
+
+}
+
+}
+
+stack.is\_empty() && \!in\_string
+
+}
+
+fn build\_outcome(
+
+scores: (f32, f32, f32, f32),
+
+drift\_d: f32,
+
+digest: \[u8; 32\],
+
+msg: \&str,
+
+) \-\> EvaluationOutcome {
+
+let d\_rounded \= (drift\_d \* 10000.0).round() / 10000.0;
+
+let mut runes \= \[0i8; 32\];
+
+for i in 0..32 {
+
+if d\_rounded \> 0.150 && i \< 6 {
+
+runes\[i\] \= \-1;
+
+} else if digest\[i\] % 5 \== 0 {
+
+runes\[i\] \= 0;
+
+} else {
+
+runes\[i\] \= 1;
+
+}
+
+}
+
+EvaluationOutcome {
+
+scores,
+
+drift\_d: d\_rounded,
+
+runes,
+
+payload\_blake3: digest,
+
+diagnostic: msg.to\_string(),
+
+}
+
+}
+
+fn find\_key\_value\_slice\<'a\>(json: &'a str, key: \&str) \-\> Option\<&'a str\> {
+
+let pattern \= format\!(""{}"", key);
+
+let idx \= json.find(\&pattern)?;
+
+let after\_key \= \&json\[idx \+ pattern.len()..\];
+
+let colon\_idx \= after\_key.find(':')?;
+
+Some(after\_key\[colon\_idx \+ 1..\].trim\_start())
+
+}
+
+fn extract\_json\_string(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let inner \= val.strip\_prefix('"')?;
+
+let end\_quote \= inner.find('"')?;
+
+Some(inner\[..end\_quote\].to\_string())
+
+}
+
+fn extract\_json\_f32(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let num\_str: String \= val
+
+.chars()
+
+.take\_while(\|c\| c.is\_ascii\_digit() \|\| \*c \== '.' \|\| \*c \== '-')
+
+.collect();
+
+num\_str.parse::().ok()
+
+}
+
+fn extract\_json\_usize(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let num\_str: String \= val.chars().take\_while(\|c\| c.is\_ascii\_digit()).collect();
+
+num\_str.parse::().ok()
+
+}
+
+fn extract\_json\_bool(json: \&str, key: \&str) \-\> Option {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+if val.starts\_with("true") {
+
+Some(true)
+
+} else if val.starts\_with("false") {
+
+Some(false)
+
+} else {
+
+None
+
+}
+
+}
+
+fn extract\_json\_string\_array(json: \&str, key: \&str) \-\> Option\<Vec\> {
+
+let val \= find\_key\_value\_slice(json, key)?;
+
+let arr\_inner \= val.strip\_prefix('\[')?;
+
+let end\_bracket \= arr\_inner.find('\]')?;
+
+let body \= \&arr\_inner\[..end\_bracket\];
+
+let mut out \= Vec::new();
+
+for part in body.split(',') {
+
+let trimmed \= part.trim();
+
+if let Some(s) \= trimmed.strip\_prefix('"').and\_then(\|x\| x.strip\_suffix('"')) {
+
+out.push(s.to\_string());
+
+}
+
+}
+
+Some(out)
+
+}
+
+EOF
+
+6\. src/mkfs.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/mkfs.rs"
+
+use std::fs::{File, OpenOptions};
+
+use std::io::{self, Seek, SeekFrom, Write};
+
+use std::path::Path;
+
+use std::time::{SystemTime, UNIX\_EPOCH};
+
+use bytemuck::Zeroable;
+
+use uuid::Uuid;
+
+use crate::btree::{pack\_rag\_leaf\_page, pack\_stalk\_leaf\_page};
+
+use crate::layout::{
+
+ExtentRun, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, CODEC\_NONE, FLAG\_COHERENT\_CLEAN,
+
+MAGIC\_V2, STALK\_ACTIVE, STALK\_INVARIANT\_LOCKED,
+
+};
+
+pub struct MkfsOptions\<'a\> {
+
+pub target: &'a Path,
+
+pub size\_bytes: Option,
+
+pub label: &'a str,
+
+pub drift\_gate\_max: f32,
+
+pub aperture\_c\_open: f32,
+
+pub aperture\_c\_hold: f32,
+
+pub k\_compat: f32,
+
+pub lambda\_cost: f32,
+
+}
+
+pub fn format\_volume(opts: \&MkfsOptions\<'\_\>) \-\> io::Result\<()\> {
+
+let mut file: File \= if opts.target.exists() {
+
+OpenOptions::new().read(true).write(true).open(opts.target)?
+
+} else {
+
+let sz \= opts.size\_bytes.ok\_or\_else(\|\| {
+
+io::Error::new(io::ErrorKind::InvalidInput, "Specify size (e.g., 64M or 1G)")
+
+})?;
+
+let f \= OpenOptions::new()
+
+.read(true)
+
+.write(true)
+
+.create(true)
+
+.truncate(true)
+
+.open(opts.target)?;
+
+f.set\_len(sz)?;
+
+f
+
+};
+
+let total\_bytes \= match opts.size\_bytes {
+
+Some(sz) \=\> {
+
+if file.metadata()?.is\_file() {
+
+file.set\_len(sz)?;
+
+}
+
+sz
+
+}
+
+None \=\> file.seek(SeekFrom::End(0))?,
+
+};
+
+let total\_blocks \= total\_bytes / (BLOCK\_SIZE as u64);
+
+if total\_blocks \< 16 {
+
+return Err(io::Error::new(io::ErrorKind::InvalidInput, "Minimum 16 blocks required"));
+
+}
+
+let active\_ledger\_root: u64 \= 2;
+
+let quarantine\_root: u64 \= 3;
+
+let rag\_index\_root: u64 \= 4;
+
+let genesis\_data\_block: u64 \= 5;
+
+let next\_free\_block: u64 \= 6;
+
+let backup\_sb\_block: u64 \= total\_blocks \- 1;
+
+let free\_blocks: u64 \= backup\_sb\_block \- next\_free\_block;
+
+let now\_ns \= SystemTime::now()
+
+.duration\_since(UNIX\_EPOCH)
+
+.unwrap\_or\_default()
+
+.as\_nanos() as u64;
+
+let vol\_uuid \= Uuid::new\_v4();
+
+let mut label\_buf \= \[0u8; 16\];
+
+let copy\_len \= opts.label.len().min(15);
+
+label\_buf\[..copy\_len\].copy\_from\_slice(\&opts.label.as\_bytes()\[..copy\_len\]);
+
+let genesis\_text \= format\!(
+
+"CUCFS\_V2\_GENESIS\|UUID={}\|LABEL={}\|EPOCH=1\|C=1.0000\\n",
+
+vol\_uuid, opts.label
+
+);
+
+let genesis\_bytes \= genesis\_text.as\_bytes();
+
+let payload\_blake3 \= \*blake3::hash(genesis\_bytes).as\_bytes();
+
+let mut genesis\_data\_page \= \[0u8; BLOCK\_SIZE\];
+
+genesis\_data\_page\[..genesis\_bytes.len()\].copy\_from\_slice(genesis\_bytes);
+
+let upright\_runes \= \[1i8; 32\];
+
+let mut uri\_buf \= \[0u8; 56\];
+
+uri\_buf\[..11\].copy\_from\_slice(b"genesis.cuc");
+
+let mut genesis\_stalk \= StalkRecordV2 {
+
+stalk\_id: 1,
+
+parent\_stalk\_id: 0,
+
+created\_ns: now\_ns,
+
+modified\_ns: now\_ns,
+
+byte\_length: genesis\_bytes.len() as u64,
+
+primary\_extent: ExtentRun {
+
+logical\_offset: 0,
+
+physical\_block: genesis\_data\_block,
+
+block\_count: 1,
+
+flags: 0x01,
+
+codec: CODEC\_NONE,
+
+},
+
+overflow\_extent\_blk: 0,
+
+stalk\_flags: STALK\_ACTIVE \| STALK\_INVARIANT\_LOCKED,
+
+aperture\_state: 10000,
+
+score\_o: 1.0,
+
+score\_e: 1.0,
+
+score\_h: 1.0,
+
+score\_x: 1.0,
+
+score\_c: 1.0,
+
+drift\_d: 0.0,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(\&upright\_runes),
+
+rune\_stalk\_32: upright\_runes,
+
+payload\_blake3,
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: \[0u8; 32\],
+
+};
+
+genesis\_stalk.record\_blake3 \= genesis\_stalk.compute\_mac();
+
+let (active\_root\_page, merkle\_root\_blake3) \=
+
+pack\_stalk\_leaf\_page(active\_ledger\_root, 1, 0, 0, &\[genesis\_stalk\])?;
+
+let (quar\_root\_page, \_) \= pack\_stalk\_leaf\_page(quarantine\_root, 1, 0, 0, &\[\])?;
+
+let (rag\_root\_page, \_) \= pack\_rag\_leaf\_page(rag\_index\_root, 1, 0, 0, &\[\])?;
+
+let horizon\_bound \= (free\_blocks.max(1) as f32).ln();
+
+let mut sb \= SuperblockV2::zeroed();
+
+sb.magic \= MAGIC\_V2;
+
+sb.volume\_uuid \= \*vol\_uuid.as\_bytes();
+
+sb.volume\_label \= label\_buf;
+
+sb.block\_size \= BLOCK\_SIZE as u32;
+
+sb.state\_flags \= FLAG\_COHERENT\_CLEAN;
+
+sb.generation\_epoch \= 1;
+
+sb.total\_blocks \= total\_blocks;
+
+sb.free\_blocks \= free\_blocks;
+
+sb.active\_ledger\_root \= active\_ledger\_root;
+
+sb.quarantine\_root \= quarantine\_root;
+
+sb.rag\_index\_root \= rag\_index\_root;
+
+sb.free\_space\_root \= next\_free\_block;
+
+sb.drift\_gate\_max \= opts.drift\_gate\_max;
+
+sb.aperture\_c\_open \= opts.aperture\_c\_open;
+
+sb.aperture\_c\_hold \= opts.aperture\_c\_hold;
+
+sb.k\_compat \= opts.k\_compat;
+
+sb.lambda\_cost \= opts.lambda\_cost;
+
+sb.global\_coherence \= 1.0;
+
+sb.bekenstein\_horizon \= horizon\_bound;
+
+sb.quarantined\_count \= 0;
+
+sb.merkle\_root\_blake3 \= merkle\_root\_blake3;
+
+sb.prev\_sb\_blake3 \= \[0u8; 32\];
+
+sb.superblock\_blake3 \= sb.compute\_mac();
+
+let zero\_page \= \[0u8; BLOCK\_SIZE\];
+
+file.seek(SeekFrom::Start(0))?;
+
+file.write\_all(\&zero\_page)?;
+
+file.seek(SeekFrom::Start(active\_ledger\_root \* BLOCK\_SIZE as u64))?;
+
+file.write\_all(\&active\_root\_page)?;
+
+file.write\_all(\&quar\_root\_page)?;
+
+file.write\_all(\&rag\_root\_page)?;
+
+file.write\_all(\&genesis\_data\_page)?;
+
+let sb\_raw \= bytemuck::bytes\_of(\&sb);
+
+file.seek(SeekFrom::Start(1 \* BLOCK\_SIZE as u64))?;
+
+file.write\_all(sb\_raw)?;
+
+file.sync\_all()?;
+
+file.seek(SeekFrom::Start(backup\_sb\_block \* BLOCK\_SIZE as u64))?;
+
+file.write\_all(sb\_raw)?;
+
+file.sync\_all()?;
+
+println\!("\[OK\] Formatted '{:?}' as CUCFS v2.1 (Dynamic CoW B+ Tree \+ BLAKE3)", opts.target);
+
+println\!(" Volume Label : {} \| UUID: {}", opts.label, vol\_uuid);
+
+println\!(" Merkle Root : {}", blake3::Hash::from(merkle\_root\_blake3).to\_hex());
+
+Ok(())
+
+}
+
+EOF
+
+7\. src/ingest.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/ingest.rs"
+
+use std::collections::{HashMap, HashSet};
+
+use std::fs::{self, OpenOptions};
+
+use std::io;
+
+use std::path::{Path, PathBuf};
+
+use std::time::{SystemTime, UNIX\_EPOCH};
+
+use memmap2::MmapMut;
+
+use crate::btree::{
+
+read\_all\_rag\_edges\_from\_btree, read\_all\_stalks\_from\_btree, write\_rag\_btree,
+
+write\_stalk\_btree, DynamicBlockAllocator,
+
+};
+
+use crate::compression::{blocks\_for\_slab, compress\_slab, select\_profile\_for\_uri};
+
+use crate::layout::{
+
+ExtentRun, RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, CODEC\_NONE, EDGE\_ACTIVE,
+
+EDGE\_CROSS\_DIR, EDGE\_HARMONIC\_LOCK, FLAG\_COHERENT\_CLEAN, FLAG\_QUARANTINE\_ALERT,
+
+STALK\_ACTIVE, STALK\_DIRECTORY, STALK\_INVARIANT\_LOCKED, STALK\_QUARANTINED,
+
+};
+
+use crate::policy::{evaluate\_with\_policy, resolve\_policy\_for\_path, POLICY\_FILENAME};
+
+pub struct IngestOptions\<'a\> {
+
+pub target: &'a Path,
+
+pub source: &'a Path,
+
+pub uri\_prefix: Option\<&'a str\>,
+
+pub recursive: bool,
+
+pub lock: bool,
+
+pub min\_rho: f32,
+
+}
+
+fn compute\_rune\_resonance(a: &\[i8; 32\], b: &\[i8; 32\]) \-\> (f32, u16) {
+
+let mut dot: i32 \= 0;
+
+let mut norm\_a\_sq: i32 \= 0;
+
+let mut norm\_b\_sq: i32 \= 0;
+
+let mut shared: u16 \= 0;
+
+for i in 0..32 {
+
+let va \= a\[i\] as i32;
+
+let vb \= b\[i\] as i32;
+
+dot \+= va \* vb;
+
+norm\_a\_sq \+= va \* va;
+
+norm\_b\_sq \+= vb \* vb;
+
+if va \!= 0 && va \== vb {
+
+shared \+= 1;
+
+Here is the remainder of **setup\_cucfs\_v2.sh**, picking up cleanly right inside src/ingest.rs and finishing through src/fsck.rs, src/extract.rs, src/main.rs, tests/v2\_roundtrip.rs, and the cargo test \--release build step. \[1\]
+
+Simply append this block directly onto the end of your existing setup\_cucfs\_v2.sh file: \[1\]
+
+bash
+
+```
+fn sign_rag_edge(edge: &mut RagEdgeV2) {
+    let raw = bytemuck::bytes_of(edge);
+    let mac = blake3::hash(&raw[..0x30]);
+    edge.edge_blake3_128.copy_from_slice(&mac.as_bytes()[..16]);
+}
+
+fn collect_items(
+    src: &Path,
+    prefix: Option<&str>,
+    recursive: bool,
+) -> io::Result<Vec<(bool, Option<PathBuf>, String)>> {
+    let mut items = Vec::new();
+    if src.is_file() {
+        let base_name = src.file_name().and_then(|n| n.to_str()).unwrap_or("unnamed.bin");
+        let dest_uri = match prefix {
+            Some(p) if !p.trim_matches('/').is_empty() => p.trim_matches('/').to_string(),
+            _ => base_name.to_string(),
+        };
+        let parts: Vec<&str> = dest_uri.split('/').collect();
+        if parts.len() > 1 {
+            for depth in 1..parts.len() {
+                items.push((true, None, parts[..depth].join("/")));
+            }
+        }
+        items.push((false, Some(src.to_path_buf()), dest_uri));
+        return Ok(items);
+    }
+
+    if !recursive {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Source is a directory; pass -r / --recursive.",
+        ));
+    }
+
+    let root_prefix = match prefix {
+        Some(p) => p.trim_matches('/').to_string(),
+        None => src.file_name().and_then(|n| n.to_str()).unwrap_or("archive").to_string(),
+    };
+
+    if !root_prefix.is_empty() {
+        let parts: Vec<&str> = root_prefix.split('/').collect();
+        for depth in 1..=parts.len() {
+            items.push((true, None, parts[..depth].join("/")));
+        }
+    }
+
+    fn walk_dir(
+        dir: &Path,
+        base: &Path,
+        root_prefix: &str,
+        out: &mut Vec<(bool, Option<PathBuf>, String)>,
+    ) -> io::Result<()> {
+        let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let name_str = entry.file_name().to_string_lossy().to_string();
+            if name_str.starts_with('.') && name_str != POLICY_FILENAME {
+                continue;
+            }
+            let path = entry.path();
+            let rel = path.strip_prefix(base).unwrap_or(&path);
+            let rel_posix = rel.to_string_lossy().replace('\\', "/");
+            let dest_uri = if root_prefix.is_empty() {
+                rel_posix
+            } else {
+                format!("{}/{}", root_prefix, rel_posix)
+            };
+            if path.is_dir() {
+                out.push((true, None, dest_uri));
+                walk_dir(&path, base, root_prefix, out)?;
+            } else if path.is_file() {
+                out.push((false, Some(path), dest_uri));
+            }
+        }
+        Ok(())
+    }
+
+    walk_dir(src, src, &root_prefix, &mut items)?;
+    Ok(items)
+}
+
+pub fn ingest_into_volume(opts: &IngestOptions<'_>) -> io::Result<()> {
+    let items = collect_items(opts.source, opts.uri_prefix, opts.recursive)?;
+    if items.is_empty() {
+        println!("[WARN] No files or directories found to ingest.");
+        return Ok(());
+    }
+
+    let file = OpenOptions::new().read(true).write(true).open(opts.target)?;
+    let mut mmap = unsafe { MmapMut::map_mut(&file)? };
+    let total_disk_blocks = (mmap.len() / BLOCK_SIZE) as u64;
+    let last_block_off = ((total_disk_blocks - 1) as usize) * BLOCK_SIZE;
+
+    let mut sb: SuperblockV2 = *bytemuck::from_bytes(&mmap[BLOCK_SIZE..BLOCK_SIZE * 2]);
+    if !sb.verify_mac() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Primary Superblock SB_0 invalid."));
+    }
+
+    let prev_sb_blake3 = sb.superblock_blake3;
+
+    let (existing_active, old_active_pages, _) =
+        read_all_stalks_from_btree(&mmap, sb.active_ledger_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let (mut quar_records, old_quar_pages, _) =
+        read_all_stalks_from_btree(&mmap, sb.quarantine_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let (existing_rag, old_rag_pages) =
+        read_all_rag_edges_from_btree(&mmap, sb.rag_index_root, total_disk_blocks)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let mut high_water = sb.free_space_root.max(6);
+    for &p in old_active_pages.iter().chain(&old_quar_pages).chain(&old_rag_pages) {
+        high_water = high_water.max(p + 1);
+    }
+
+    let mut active_by_uri: HashMap<String, StalkRecordV2> = HashMap::new();
+    let mut max_stalk_id: u64 = 0;
+
+    for rec in existing_active {
+        max_stalk_id = max_stalk_id.max(rec.stalk_id);
+        if rec.byte_length > 0 && (rec.stalk_flags & STALK_DIRECTORY) == 0 {
+            let end_blk = rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+            high_water = high_water.max(end_blk);
+        }
+        let u = std::str::from_utf8(&rec.name_or_uri)
+            .unwrap_or("")
+            .trim_end_matches('\0')
+            .to_string();
+        active_by_uri.insert(u, rec);
+    }
+
+    for rec in &quar_records {
+        max_stalk_id = max_stalk_id.max(rec.stalk_id);
+        if rec.byte_length > 0 {
+            let end_blk = rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+            high_water = high_water.max(end_blk);
+        }
+    }
+
+    let mut alloc = DynamicBlockAllocator::new(total_disk_blocks, high_water);
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos() as u64;
+
+    let mut ingested_files = 0usize;
+    let mut quarantined_files = 0usize;
+    let mut created_dirs = 0usize;
+    let mut total_raw_bytes = 0u64;
+    let mut total_stored_bytes = 0u64;
+    let mut updated_stalks: Vec<StalkRecordV2> = Vec::new();
+
+    for (is_dir, local_opt, dest_uri) in items {
+        if dest_uri.len() > 55 {
+            continue;
+        }
+        let mut uri_buf = [0u8; 56];
+        uri_buf[..dest_uri.len()].copy_from_slice(dest_uri.as_bytes());
+
+        if is_dir {
+            if active_by_uri.contains_key(&dest_uri) {
+                continue;
+            }
+            max_stalk_id += 1;
+            let runes = [1i8; 32];
+            let mut dir_rec = StalkRecordV2 {
+                stalk_id: max_stalk_id,
+                parent_stalk_id: 0,
+                created_ns: now_ns,
+                modified_ns: now_ns,
+                byte_length: 0,
+                primary_extent: ExtentRun {
+                    logical_offset: 0,
+                    physical_block: 0,
+                    block_count: 0,
+                    flags: 0,
+                    codec: CODEC_NONE,
+                },
+                overflow_extent_blk: 0,
+                stalk_flags: STALK_ACTIVE | STALK_DIRECTORY,
+                aperture_state: 10000,
+                score_o: 1.0,
+                score_e: 1.0,
+                score_h: 1.0,
+                score_x: 1.0,
+                score_c: 1.0,
+                drift_d: 0.0,
+                lsh_band_sig: StalkRecordV2::compute_lsh_sig(&runes),
+                rune_stalk_32: runes,
+                payload_blake3: *blake3::hash(b"").as_bytes(),
+                name_or_uri: uri_buf,
+                record_blake3: [0u8; 32],
+            };
+            dir_rec.record_blake3 = dir_rec.compute_mac();
+            active_by_uri.insert(dest_uri, dir_rec);
+            created_dirs += 1;
+            continue;
+        }
+
+        let local_path = local_opt.unwrap();
+        let payload = fs::read(&local_path)?;
+
+        let parent_id = if let Some(prev) = active_by_uri.get(&dest_uri) {
+            if (prev.stalk_flags & STALK_INVARIANT_LOCKED) != 0 {
+                continue;
+            }
+            prev.stalk_id
+        } else {
+            0
+        };
+
+        let is_policy_file = local_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n == POLICY_FILENAME)
+            .unwrap_or(false);
+
+        let policy = resolve_policy_for_path(&local_path, opts.source, sb.drift_gate_max);
+        let outcome = evaluate_with_policy(&dest_uri, &payload, &policy);
+        let (score_o, score_e, score_h, score_x) = outcome.scores;
+        let score_c = score_o * score_e * score_h * score_x;
+        let margin = (score_c * sb.k_compat) - sb.lambda_cost;
+
+        let passed_gate = (outcome.drift_d <= policy.drift_gate_max) && (margin > 0.0);
+
+        if !passed_gate {
+            println!(
+                "  [POLICY QUARANTINE] '{}' | Policy='{}' | D={:.4} (max={:.3}) | {}",
+                dest_uri, policy.policy_name, outcome.drift_d, policy.drift_gate_max, outcome.diagnostic
+            );
+        }
+
+        let profile = select_profile_for_uri(&dest_uri, &payload);
+        let compressed = compress_slab(&payload, profile)?;
+        let blocks_needed = blocks_for_slab(compressed.data.len());
+        let phys_block = alloc.alloc_contiguous(blocks_needed as u64)?;
+
+        let write_off = (phys_block as usize) * BLOCK_SIZE;
+        let total_alloc_bytes = (blocks_needed as usize) * BLOCK_SIZE;
+        mmap[write_off..write_off + total_alloc_bytes].fill(0);
+        mmap[write_off..write_off + compressed.data.len()].copy_from_slice(&compressed.data);
+
+        total_raw_bytes += payload.len() as u64;
+        total_stored_bytes += compressed.data.len() as u64;
+
+        let should_lock = opts.lock || policy.auto_lock_on_pass || is_policy_file;
+
+        max_stalk_id += 1;
+        let mut stalk = StalkRecordV2 {
+            stalk_id: max_stalk_id,
+            parent_stalk_id: parent_id,
+            created_ns: now_ns,
+            modified_ns: now_ns,
+            byte_length: payload.len() as u64,
+            primary_extent: ExtentRun {
+                logical_offset: 0,
+                physical_block: phys_block,
+                block_count: blocks_needed,
+                flags: 0x01,
+                codec: compressed.codec,
+            },
+            overflow_extent_blk: 0,
+            stalk_flags: if passed_gate {
+```
+
+Use code with caution.
+
+STALK\_ACTIVE \| if should\_lock { STALK\_INVARIANT\_LOCKED } else { 0 }
+
+} else {
+
+STALK\_ACTIVE \| STALK\_QUARANTINED
+
+},
+
+aperture\_state: if passed\_gate { 10000 } else { 2500 },
+
+score\_o,
+
+score\_e,
+
+score\_h,
+
+score\_x,
+
+score\_c,
+
+drift\_d: outcome.drift\_d,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(\&outcome.runes),
+
+rune\_stalk\_32: outcome.runes,
+
+payload\_blake3: outcome.payload\_blake3,
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: \[0u8; 32\],
+
+};
+
+stalk.record\_blake3 \= stalk.compute\_mac();
+
+if passed\_gate {
+
+active\_by\_uri.insert(dest\_uri, stalk);
+
+updated\_stalks.push(stalk);
+
+ingested\_files \+= 1;
+
+} else {
+
+quar\_records.push(stalk);
+
+quarantined\_files \+= 1;
+
+}
+
+}
+
+let mut sorted\_active: Vec \= active\_by\_uri.into\_values().collect();
+
+sorted\_active.sort\_by\_key(\|r\| r.stalk\_id);
+
+quar\_records.sort\_by\_key(\|r\| r.stalk\_id);
+
+let new\_epoch \= sb.generation\_epoch \+ 1;
+
+let (new\_active\_root, new\_merkle) \=
+
+write\_stalk\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&sorted\_active)?;
+
+let (new\_quar\_root, \_) \=
+
+write\_stalk\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&quar\_records)?;
+
+let updated\_ids: HashSet \= updated\_stalks.iter().map(\|s\| s.stalk\_id).collect();
+
+let mut max\_edge\_id: u64 \= 0;
+
+let mut rag\_edges: Vec \= Vec::new();
+
+for edge in existing\_rag {
+
+if edge.edge\_id \> 0 && (edge.edge\_flags & EDGE\_ACTIVE) \!= 0 {
+
+max\_edge\_id \= max\_edge\_id.max(edge.edge\_id);
+
+if \!updated\_ids.contains(\&edge.src\_stalk\_id) && \!updated\_ids.contains(\&edge.dst\_stalk\_id) {
+
+rag\_edges.push(edge);
+
+}
+
+}
+
+}
+
+let active\_files: Vec\<\&StalkRecordV2\> \= sorted\_active
+
+.iter()
+
+.filter(\|r\| (r.stalk\_flags & STALK\_DIRECTORY) \== 0\)
+
+.collect();
+
+let mut seen\_pairs: HashSet\<(u64, u64)\> \= rag\_edges
+
+.iter()
+
+.map(\|e\| (e.src\_stalk\_id.min(e.dst\_stalk\_id), e.src\_stalk\_id.max(e.dst\_stalk\_id)))
+
+.collect();
+
+let mut new\_rag\_links \= 0usize;
+
+for src in \&updated\_stalks {
+
+let src\_uri \= std::str::from\_utf8(\&src.name\_or\_uri).unwrap\_or("").trim\_end\_matches('\\0');
+
+let src\_dir \= src\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+for peer in \&active\_files {
+
+if peer.stalk\_id \== src.stalk\_id {
+
+continue;
+
+}
+
+let pair \= (src.stalk\_id.min(peer.stalk\_id), src.stalk\_id.max(peer.stalk\_id));
+
+if seen\_pairs.contains(\&pair) {
+
+continue;
+
+}
+
+let (rho, shared) \= compute\_rune\_resonance(\&src.rune\_stalk\_32, \&peer.rune\_stalk\_32);
+
+if rho \>= opts.min\_rho {
+
+let peer\_uri \= std::str::from\_utf8(\&peer.name\_or\_uri).unwrap\_or("").trim\_end\_matches('\\0');
+
+let peer\_dir \= peer\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+let mut e\_flags \= EDGE\_ACTIVE;
+
+if rho \>= 0.90 {
+
+e\_flags \|= EDGE\_HARMONIC\_LOCK;
+
+}
+
+if src\_dir \!= peer\_dir {
+
+e\_flags \|= EDGE\_CROSS\_DIR;
+
+}
+
+max\_edge\_id \+= 1;
+
+let mut edge \= RagEdgeV2 {
+
+edge\_id: max\_edge\_id,
+
+src\_stalk\_id: src.stalk\_id,
+
+dst\_stalk\_id: peer.stalk\_id,
+
+resonance\_weight: rho,
+
+phase\_delta: ((src.score\_c \- peer.score\_c).abs() \* 10000.0).round() / 10000.0,
+
+edge\_flags: e\_flags,
+
+shared\_runes: shared,
+
+created\_ns: now\_ns,
+
+reserved\_zero: \[0u8; 4\],
+
+edge\_blake3\_128: \[0u8; 16\],
+
+};
+
+sign\_rag\_edge(\&mut edge);
+
+rag\_edges.push(edge);
+
+seen\_pairs.insert(pair);
+
+new\_rag\_links \+= 1;
+
+}
+
+}
+
+}
+
+rag\_edges.sort\_by\_key(\|e\| e.edge\_id);
+
+let (new\_rag\_root, \_) \= write\_rag\_btree(\&mut mmap, \&mut alloc, new\_epoch, \&rag\_edges)?;
+
+for old\_blk in old\_active\_pages
+
+.into\_iter()
+
+.chain(old\_quar\_pages)
+
+.chain(old\_rag\_pages)
+
+{
+
+alloc.free\_block(old\_blk);
+
+}
+
+let total\_records \= sorted\_active.len() \+ quar\_records.len();
+
+let avg\_c \= if total\_records \== 0 {
+
+1.0
+
+} else {
+
+sorted\_active
+
+.iter()
+
+.chain(quar\_records.iter())
+
+.map(\|r\| r.score\_c)
+
+.sum::()
+
+/ (total\_records as f32)
+
+};
+
+sb.prev\_sb\_blake3 \= prev\_sb\_blake3;
+
+sb.generation\_epoch \= new\_epoch;
+
+sb.active\_ledger\_root \= new\_active\_root;
+
+sb.quarantine\_root \= new\_quar\_root;
+
+sb.rag\_index\_root \= new\_rag\_root;
+
+sb.free\_space\_root \= alloc.next\_unallocated;
+
+sb.free\_blocks \= alloc.free\_count();
+
+sb.global\_coherence \= (avg\_c \* 10000.0).round() / 10000.0;
+
+sb.quarantined\_count \= quar\_records.len() as u32;
+
+sb.state\_flags \= if sb.quarantined\_count \> 0 {
+
+FLAG\_QUARANTINE\_ALERT
+
+} else {
+
+FLAG\_COHERENT\_CLEAN
+
+};
+
+sb.merkle\_root\_blake3 \= new\_merkle;
+
+sb.superblock\_blake3 \= sb.compute\_mac();
+
+let sb\_bytes \= \*bytemuck::bytes\_of(\&sb);
+
+mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\].copy\_from\_slice(\&sb\_bytes);
+
+mmap.flush()?;
+
+mmap\[last\_block\_off..last\_block\_off \+ BLOCK\_SIZE\].copy\_from\_slice(\&sb\_bytes);
+
+mmap.flush()?;
+
+let ratio\_pct \= if total\_raw\_bytes \> 0 {
+
+100.0 \* (1.0 \- (total\_stored\_bytes as f64) / (total\_raw\_bytes as f64))
+
+} else {
+
+0.0
+
+};
+
+println\!("\[INGEST V2.1 COMPLETE\] Target='{:?}' \| Epoch={}", opts.target, sb.generation\_epoch);
+
+println\!(" Directories Added : {}", created\_dirs);
+
+println\!(" Coherent Files : {} \| Quarantined Files: {}", ingested\_files, quarantined\_files);
+
+println\!(" B+ Tree Roots : Active={}, Quarantine={}, RAG={}", new\_active\_root, new\_quar\_root, new\_rag\_root);
+
+println\!(" Slab Compression : {} B raw \-\> {} B stored ({:.1}% saved)", total\_raw\_bytes, total\_stored\_bytes, ratio\_pct);
+
+println\!(" RAG Links Formed : {} (rho \>= {:.2})", new\_rag\_links, opts.min\_rho);
+
+Ok(())
+
+}
+
+EOF
+
+8\. src/fsck.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/fsck.rs"
+
+use std::collections::{HashMap, HashSet};
+
+use std::fs::OpenOptions;
+
+use std::io::{self, Write};
+
+use std::path::Path;
+
+use memmap2::MmapMut;
+
+use crate::btree::{read\_all\_rag\_edges\_from\_btree, read\_all\_stalks\_from\_btree};
+
+use crate::compression::decompress\_slab;
+
+use crate::layout::{
+
+RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, EDGE\_ACTIVE, STALK\_DIRECTORY,
+
+STALK\_QUARANTINED,
+
+};
+
+pub struct FsckOptions\<'a\> {
+
+pub target: &'a Path,
+
+pub repair: bool,
+
+pub verbose: bool,
+
+}
+
+fn compute\_rune\_resonance(a: &\[i8; 32\], b: &\[i8; 32\]) \-\> (f32, u16) {
+
+let mut dot: i32 \= 0;
+
+let mut norm\_a\_sq: i32 \= 0;
+
+let mut norm\_b\_sq: i32 \= 0;
+
+let mut shared: u16 \= 0;
+
+for i in 0..32 {
+
+let va \= a\[i\] as i32;
+
+let vb \= b\[i\] as i32;
+
+dot \+= va \* vb;
+
+norm\_a\_sq \+= va \* va;
+
+norm\_b\_sq \+= vb \* vb;
+
+if va \!= 0 && va \== vb {
+
+shared \+= 1;
+
+}
+
+}
+
+if norm\_a\_sq \== 0 \|\| norm\_b\_sq \== 0 {
+
+return (0.0, 0);
+
+}
+
+let denom \= (norm\_a\_sq as f32).sqrt() \* (norm\_b\_sq as f32).sqrt();
+
+((dot as f32) / denom, shared)
+
+}
+
+fn verify\_rag\_edge\_mac(edge: \&RagEdgeV2) \-\> bool {
+
+let raw \= bytemuck::bytes\_of(edge);
+
+let computed \= blake3::hash(\&raw\[..0x30\]);
+
+edge.edge\_blake3\_128 \== computed.as\_bytes()\[..16\]
+
+}
+
+pub fn verify\_volume(opts: \&FsckOptions\<'\_\>) \-\> io::Result {
+
+let file \= OpenOptions::new().read(true).write(opts.repair).open(opts.target)?;
+
+let mut mmap \= unsafe { MmapMut::map\_mut(\&file)? };
+
+let disk\_len \= mmap.len();
+
+if disk\_len \< BLOCK\_SIZE \* 16 {
+
+eprintln\!("\[FATAL\] Target smaller than minimum 16-block CUCFS v2 geometry.");
+
+return Ok(false);
+
+}
+
+let total\_disk\_blocks \= (disk\_len / BLOCK\_SIZE) as u64;
+
+let last\_block\_offset \= ((total\_disk\_blocks \- 1\) as usize) \* BLOCK\_SIZE;
+
+let mut errors: Vec \= Vec::new();
+
+let mut warnings: Vec \= Vec::new();
+
+let sb0: SuperblockV2 \= \*bytemuck::from\_bytes(\&mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\]);
+
+let sb1: SuperblockV2 \=
+
+\*bytemuck::from\_bytes(\&mmap\[last\_block\_offset..last\_block\_offset \+ BLOCK\_SIZE\]);
+
+let sb0\_ok \= sb0.verify\_mac();
+
+let sb1\_ok \= sb1.verify\_mac();
+
+let sb: SuperblockV2 \= match (sb0\_ok, sb1\_ok) {
+
+(false, false) \=\> {
+
+eprintln\!("\[FATAL\] Both Primary (SB\_0) and Backup (SB\_1) Superblocks failed BLAKE3 MAC\!");
+
+return Ok(false);
+
+}
+
+(false, true) \=\> {
+
+warnings.push("Primary Superblock SB\_0 failed BLAKE3 check; recovered from SB\_1.".into());
+
+if opts.repair {
+
+mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\].copy\_from\_slice(bytemuck::bytes\_of(\&sb1));
+
+mmap.flush()?;
+
+println\!("\[REPAIR\] Restored SB\_0 from verified Backup Superblock SB\_1.");
+
+}
+
+sb1
+
+}
+
+(true, false) \=\> {
+
+warnings.push("Backup Superblock SB\_1 failed BLAKE3 check.".into());
+
+if opts.repair && sb0.total\_blocks \== total\_disk\_blocks {
+
+mmap\[last\_block\_offset..last\_block\_offset \+ BLOCK\_SIZE\]
+
+.copy\_from\_slice(bytemuck::bytes\_of(\&sb0));
+
+mmap.flush()?;
+
+println\!("\[REPAIR\] Mirrored verified SB\_0 onto Backup Superblock SB\_1.");
+
+}
+
+sb0
+
+}
+
+(true, true) \=\> sb0,
+
+};
+
+let label \= std::str::from\_utf8(\&sb.volume\_label)
+
+.unwrap\_or("INVALID")
+
+.trim\_end\_matches('\\0');
+
+println\!(
+
+"Inspecting CUCFS v2.1 Volume: '{}' (Epoch={})",
+
+label, sb.generation\_epoch
+
+);
+
+let mut stalk\_index: HashMap\<u64, StalkRecordV2\> \= HashMap::new();
+
+let mut active\_count: u32 \= 0;
+
+let mut quarantined\_count: u32 \= 0;
+
+let mut total\_btree\_pages: usize \= 0;
+
+match read\_all\_stalks\_from\_btree(\&mmap, sb.active\_ledger\_root, total\_disk\_blocks) {
+
+Ok((active\_recs, pages, root\_mac)) \=\> {
+
+total\_btree\_pages \+= pages.len();
+
+if root\_mac \!= sb.merkle\_root\_blake3 {
+
+errors.push("Active B+ Tree Merkle root mismatch against Superblock\!".into());
+
+} else {
+
+println\!(
+
+" Merkle Root : \[VERIFIED\] {} ({} B+ tree page(s))",
+
+blake3::Hash::from(root\_mac).to\_hex(),
+
+pages.len()
+
+);
+
+}
+
+for rec in active\_recs {
+
+active\_count \+= 1;
+
+audit\_single\_stalk(\&mmap, \&sb, total\_disk\_blocks, \&rec, false, opts.verbose, \&mut errors);
+
+stalk\_index.insert(rec.stalk\_id, rec);
+
+}
+
+}
+
+Err(e) \=\> errors.push(format\!("Active B+ Tree traversal failed: {}", e)),
+
+}
+
+match read\_all\_stalks\_from\_btree(\&mmap, sb.quarantine\_root, total\_disk\_blocks) {
+
+Ok((quar\_recs, pages, \_)) \=\> {
+
+total\_btree\_pages \+= pages.len();
+
+for rec in quar\_recs {
+
+quarantined\_count \+= 1;
+
+audit\_single\_stalk(\&mmap, \&sb, total\_disk\_blocks, \&rec, true, opts.verbose, \&mut errors);
+
+stalk\_index.insert(rec.stalk\_id, rec);
+
+}
+
+}
+
+Err(e) \=\> errors.push(format\!("Quarantine B+ Tree traversal failed: {}", e)),
+
+}
+
+let mut valid\_edges: u32 \= 0;
+
+let mut invalid\_edges: u32 \= 0;
+
+let mut seen\_pairs: HashSet\<(u64, u64)\> \= HashSet::new();
+
+match read\_all\_rag\_edges\_from\_btree(\&mmap, sb.rag\_index\_root, total\_disk\_blocks) {
+
+Ok((rag\_edges, pages)) \=\> {
+
+total\_btree\_pages \+= pages.len();
+
+for edge in rag\_edges {
+
+if edge.edge\_id \== 0 \|\| (edge.edge\_flags & EDGE\_ACTIVE) \== 0 {
+
+continue;
+
+}
+
+let mut edge\_ok \= verify\_rag\_edge\_mac(\&edge) && edge.src\_stalk\_id \!= edge.dst\_stalk\_id;
+
+let pair \= (
+
+edge.src\_stalk\_id.min(edge.dst\_stalk\_id),
+
+edge.src\_stalk\_id.max(edge.dst\_stalk\_id),
+
+);
+
+if \!seen\_pairs.insert(pair) {
+
+edge\_ok \= false;
+
+}
+
+if let (Some(src), Some(dst)) \= (
+
+stalk\_index.get(\&edge.src\_stalk\_id),
+
+stalk\_index.get(\&edge.dst\_stalk\_id),
+
+) {
+
+let (live\_rho, \_) \=
+
+compute\_rune\_resonance(\&src.rune\_stalk\_32, \&dst.rune\_stalk\_32);
+
+if (live\_rho \- edge.resonance\_weight).abs() \> 1e-3 {
+
+edge\_ok \= false;
+
+}
+
+} else {
+
+edge\_ok \= false;
+
+}
+
+if edge\_ok {
+
+valid\_edges \+= 1;
+
+} else {
+
+invalid\_edges \+= 1;
+
+errors.push(format\!(
+
+"RAG Edge \#{} failed integrity or endpoint verification.",
+
+edge.edge\_id
+
+));
+
+}
+
+}
+
+}
+
+Err(e) \=\> errors.push(format\!("RAG B+ Tree traversal failed: {}", e)),
+
+}
+
+println\!(" B+ Tree Metadata : {} dynamic 4 KiB page(s) verified", total\_btree\_pages);
+
+println\!(" Stalk Records : {} active, {} quarantined", active\_count, quarantined\_count);
+
+println\!(" RAG Graph Edges : {} verified, {} invalid/orphaned", valid\_edges, invalid\_edges);
+
+for w in \&warnings {
+
+println\!("\[WARN\] {}", w);
+
+}
+
+for e in \&errors {
+
+eprintln\!("\[FAIL\] {}", e);
+
+}
+
+let \_ \= io::stdout().flush();
+
+if errors.is\_empty() {
+
+println\!("\\n\[RESULT\] fsck\_v2 PASSED");
+
+Ok(true)
+
+} else {
+
+println\!("\\n\[RESULT\] fsck\_v2 FAILED with {} error(s).", errors.len());
+
+Ok(false)
+
+}
+
+}
+
+fn audit\_single\_stalk(
+
+mmap: &\[u8\],
+
+sb: \&SuperblockV2,
+
+total\_disk\_blocks: u64,
+
+rec: \&StalkRecordV2,
+
+is\_quarantine\_tree: bool,
+
+verbose: bool,
+
+errors: \&mut Vec,
+
+) {
+
+let uri \= std::str::from\_utf8(\&rec.name\_or\_uri)
+
+.unwrap\_or("")
+
+.trim\_end\_matches('\\0');
+
+if \!rec.verify\_mac() {
+
+errors.push(format\!("Stalk \#{} ('{}') failed 256-bit BLAKE3 MAC\!", rec.stalk\_id, uri));
+
+}
+
+let expected\_c \= rec.score\_o \* rec.score\_e \* rec.score\_h \* rec.score\_x;
+
+if (expected\_c \- rec.score\_c).abs() \> 1e-4 {
+
+errors.push(format\!("Stalk \#{} coherence product drift", rec.stalk\_id));
+
+}
+
+if rec.rune\_stalk\_32.iter().any(\|\&r\| r \< \-1 \|\| r \> 1\) {
+
+errors.push(format\!("Stalk \#{} rune out of bounds", rec.stalk\_id));
+
+}
+
+let is\_q \= is\_quarantine\_tree \|\| ((rec.stalk\_flags & STALK\_QUARANTINED) \!= 0);
+
+let margin \= (rec.score\_c \* sb.k\_compat) \- sb.lambda\_cost;
+
+if (rec.drift\_d \> sb.drift\_gate\_max \|\| margin \<= 0.0) && \!is\_q {
+
+errors.push(format\!(
+
+"Stalk \#{} ('{}') violates drift/persistence gate without Quarantine flag\!",
+
+rec.stalk\_id, uri
+
+));
+
+}
+
+if rec.byte\_length \> 0 && (rec.stalk\_flags & STALK\_DIRECTORY) \== 0 {
+
+let ext \= rec.primary\_extent;
+
+let ext\_end\_blk \= ext.physical\_block \+ (ext.block\_count as u64);
+
+if ext.physical\_block \== 0 \|\| ext\_end\_blk \>= total\_disk\_blocks {
+
+errors.push(format\!("Stalk \#{} extent out of bounds", rec.stalk\_id));
+
+} else {
+
+let raw\_extent \=
+
+\&mmap\[(ext.physical\_block as usize) \* BLOCK\_SIZE..(ext\_end\_blk as usize) \* BLOCK\_SIZE\];
+
+match decompress\_slab(raw\_extent, ext.codec, rec.byte\_length as usize) {
+
+Ok(decompressed) \=\> {
+
+if \*blake3::hash(\&decompressed).as\_bytes() \!= rec.payload\_blake3 {
+
+errors.push(format\!("Stalk \#{} payload failed BLAKE3 check\!", rec.stalk\_id));
+
+}
+
+}
+
+Err(e) \=\> errors.push(format\!("Stalk \#{} decompression failed: {}", rec.stalk\_id, e)),
+
+}
+
+}
+
+}
+
+if verbose {
+
+let kind \= if (rec.stalk\_flags & STALK\_DIRECTORY) \!= 0 {
+
+"DIR"
+
+} else if is\_q {
+
+"QUAR"
+
+} else {
+
+"FILE"
+
+};
+
+println\!(
+
+" \- Stalk \#{} \[{}\]: '{}' \| C={:.4} \| D={:.3} \| Codec={}",
+
+rec.stalk\_id, kind, uri, rec.score\_c, rec.drift\_d, rec.primary\_extent.codec
+
+);
+
+}
+
+}
+
+EOF
+
+9\. src/extract.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/extract.rs"
+
+use std::fs::{self, OpenOptions};
+
+use std::io;
+
+use std::os::unix::fs::PermissionsExt;
+
+use std::path::{Component, Path, PathBuf};
+
+use memmap2::Mmap;
+
+use crate::btree::read\_all\_stalks\_from\_btree;
+
+use crate::compression::decompress\_slab;
+
+use crate::layout::{
+
+StalkRecordV2, SuperblockV2, BLOCK\_SIZE, STALK\_DIRECTORY, STALK\_INVARIANT\_LOCKED,
+
+STALK\_QUARANTINED,
+
+};
+
+pub struct ExtractOptions\<'a\> {
+
+pub target: &'a Path,
+
+pub out\_dir: &'a Path,
+
+pub prefix: Option\<&'a str\>,
+
+pub include\_quarantine: bool,
+
+pub verbose: bool,
+
+}
+
+fn sanitize\_relative\_uri(uri: \&str) \-\> Option {
+
+let mut clean \= PathBuf::new();
+
+for comp in Path::new(uri.trim\_start\_matches('/')).components() {
+
+match comp {
+
+Component::Normal(part) \=\> clean.push(part),
+
+Component::CurDir \=\> {}
+
+\_ \=\> return None,
+
+}
+
+}
+
+if clean.as\_os\_str().is\_empty() {
+
+None
+
+} else {
+
+Some(clean)
+
+}
+
+}
+
+pub fn extract\_from\_volume(opts: \&ExtractOptions\<'\_\>) \-\> io::Result {
+
+let file \= OpenOptions::new().read(true).open(opts.target)?;
+
+let mmap \= unsafe { Mmap::map(\&file)? };
+
+let total\_disk\_blocks \= (mmap.len() / BLOCK\_SIZE) as u64;
+
+let last\_block\_off \= ((total\_disk\_blocks \- 1\) as usize) \* BLOCK\_SIZE;
+
+let sb0: \&SuperblockV2 \= bytemuck::from\_bytes(\&mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\]);
+
+let sb1: \&SuperblockV2 \=
+
+bytemuck::from\_bytes(\&mmap\[last\_block\_off..last\_block\_off \+ BLOCK\_SIZE\]);
+
+let sb: \&SuperblockV2 \= if sb0.verify\_mac() {
+
+sb0
+
+} else if sb1.verify\_mac() {
+
+sb1
+
+} else {
+
+return Err(io::Error::new(
+
+io::ErrorKind::InvalidData,
+
+"Both Superblocks failed BLAKE3 check.",
+
+));
+
+};
+
+let (active\_recs, \_, \_) \=
+
+read\_all\_stalks\_from\_btree(\&mmap, sb.active\_ledger\_root, total\_disk\_blocks)
+
+.map\_err(\|e\| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+let (quar\_recs, \_, \_) \=
+
+read\_all\_stalks\_from\_btree(\&mmap, sb.quarantine\_root, total\_disk\_blocks)
+
+.map\_err(\|e\| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+let mut records: Vec\<(bool, StalkRecordV2)\> \= Vec::new();
+
+for rec in active\_recs {
+
+if rec.verify\_mac() {
+
+let is\_q \= (rec.stalk\_flags & STALK\_QUARANTINED) \!= 0;
+
+records.push((is\_q, rec));
+
+}
+
+}
+
+for rec in quar\_recs {
+
+if rec.verify\_mac() {
+
+records.push((true, rec));
+
+}
+
+}
+
+records.sort\_by\_key(\|(\_, r)\| ((r.stalk\_flags & STALK\_DIRECTORY) \== 0, r.stalk\_id));
+
+fs::create\_dir\_all(opts.out\_dir)?;
+
+let mut restored\_files: u32 \= 0;
+
+let mut restored\_dirs: u32 \= 0;
+
+let mut skipped\_quarantine: u32 \= 0;
+
+let mut blake3\_failures: u32 \= 0;
+
+let prefix\_clean \= opts.prefix.map(\|p\| p.trim\_matches('/'));
+
+for (is\_q, rec) in records {
+
+let is\_dir \= (rec.stalk\_flags & STALK\_DIRECTORY) \!= 0;
+
+let uri \= std::str::from\_utf8(\&rec.name\_or\_uri)
+
+.unwrap\_or("")
+
+.trim\_end\_matches('\\0');
+
+if let Some(pfx) \= prefix\_clean {
+
+if \!pfx.is\_empty() && \!uri.starts\_with(pfx) {
+
+continue;
+
+}
+
+}
+
+if is\_q && \!opts.include\_quarantine {
+
+skipped\_quarantine \+= 1;
+
+continue;
+
+}
+
+let safe\_rel \= match sanitize\_relative\_uri(uri) {
+
+Some(p) \=\> p,
+
+None \=\> continue,
+
+};
+
+let dest\_path \= if is\_q {
+
+let fname \= safe\_rel
+
+.file\_name()
+
+.unwrap\_or\_else(\|\| std::ffi::OsStr::new("quarantined.bin"));
+
+opts.out\_dir.join("quarantine").join(fname)
+
+} else {
+
+opts.out\_dir.join(\&safe\_rel)
+
+};
+
+if is\_dir {
+
+fs::create\_dir\_all(\&dest\_path)?;
+
+restored\_dirs \+= 1;
+
+continue;
+
+}
+
+let ext \= rec.primary\_extent;
+
+let ext\_end\_blk \= ext.physical\_block \+ (ext.block\_count as u64);
+
+if ext.physical\_block \== 0 \|\| ext\_end\_blk \>= total\_disk\_blocks {
+
+blake3\_failures \+= 1;
+
+continue;
+
+}
+
+let raw\_slab \=
+
+\&mmap\[(ext.physical\_block as usize) \* BLOCK\_SIZE..(ext\_end\_blk as usize) \* BLOCK\_SIZE\];
+
+let decompressed \= match decompress\_slab(raw\_slab, ext.codec, rec.byte\_length as usize) {
+
+Ok(data) \=\> data,
+
+Err(\_) \=\> {
+
+blake3\_failures \+= 1;
+
+continue;
+
+}
+
+};
+
+if \*blake3::hash(\&decompressed).as\_bytes() \!= rec.payload\_blake3 {
+
+blake3\_failures \+= 1;
+
+continue;
+
+}
+
+if let Some(parent) \= dest\_path.parent() {
+
+fs::create\_dir\_all(parent)?;
+
+}
+
+fs::write(\&dest\_path, \&decompressed)?;
+
+if (rec.stalk\_flags & STALK\_INVARIANT\_LOCKED) \!= 0 {
+
+let mut perms \= fs::metadata(\&dest\_path)?.permissions();
+
+perms.set\_mode(0o444);
+
+fs::set\_permissions(\&dest\_path, perms)?;
+
+}
+
+restored\_files \+= 1;
+
+if opts.verbose {
+
+let tag \= if is\_q { "QUARANTINE" } else { "VERIFIED" };
+
+println\!(
+
+" \[{}\] Stalk \#{} \-\> {:?} ({} B, Codec={})",
+
+tag, rec.stalk\_id, dest\_path, rec.byte\_length, ext.codec
+
+);
+
+}
+
+}
+
+println\!(
+
+"\[EXTRACT V2.1 COMPLETE\] Restored {} file(s), {} dir(s) \| Skipped Quarantine: {} \| Failures: {}",
+
+restored\_files, restored\_dirs, skipped\_quarantine, blake3\_failures
+
+);
+
+Ok(blake3\_failures \== 0\)
+
+}
+
+EOF
+
+10\. src/main.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/src/main.rs"
+
+mod btree;
+
+mod compression;
+
+mod extract;
+
+mod fsck;
+
+mod ingest;
+
+mod layout;
+
+mod mkfs;
+
+mod policy;
+
+use std::env;
+
+use std::ffi::OsStr;
+
+use std::fs::OpenOptions;
+
+use std::os::fd::AsRawFd;
+
+use std::path::Path;
+
+use std::sync::Arc;
+
+use std::time::{Duration, UNIX\_EPOCH};
+
+use fuser::{
+
+FileAttr, FileType, Filesystem, MountOption, ReplyAttr, ReplyDirectory, ReplyEntry,
+
+ReplyOpen, Request,
+
+};
+
+use memmap2::MmapMut;
+
+use crate::extract::{extract\_from\_volume, ExtractOptions};
+
+use crate::fsck::{verify\_volume, FsckOptions};
+
+use crate::ingest::{ingest\_into\_volume, IngestOptions};
+
+use crate::layout::{SuperblockV2, BLOCK\_SIZE};
+
+use crate::mkfs::{format\_volume, MkfsOptions};
+
+const TTL: Duration \= Duration::from\_secs(1);
+
+struct CucfsV2Daemon {
+
+backing\_fd: i32,
+
+\_mmap: MmapMut,
+
+}
+
+impl CucfsV2Daemon {
+
+fn open\_volume(image\_path: \&Path) \-\> std::io::Result {
+
+let file \= OpenOptions::new().read(true).write(true).open(image\_path)?;
+
+let backing\_fd \= file.as\_raw\_fd();
+
+let mmap \= unsafe { MmapMut::map\_mut(\&file)? };
+
+if mmap.len() \< BLOCK\_SIZE \* 16 {
+
+return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Image too small"));
+
+}
+
+let sb: \&SuperblockV2 \= bytemuck::from\_bytes(\&mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\]);
+
+if \!sb.verify\_mac() {
+
+eprintln\!("\[WARN\] Primary Superblock SB\_0 failed BLAKE3 MAC check.");
+
+} else {
+
+println\!(
+
+"\[CUCFS v2.1\] Verified Superblock \| Epoch={} \| Global C={:.4}",
+
+sb.generation\_epoch, sb.global\_coherence
+
+);
+
+}
+
+std::mem::forget(file);
+
+Ok(Self { backing\_fd, \_mmap: mmap })
+
+}
+
+fn root\_attr(\&self) \-\> FileAttr {
+
+FileAttr {
+
+ino: 1,
+
+size: BLOCK\_SIZE as u64,
+
+blocks: 1,
+
+atime: UNIX\_EPOCH,
+
+mtime: UNIX\_EPOCH,
+
+ctime: UNIX\_EPOCH,
+
+crtime: UNIX\_EPOCH,
+
+kind: FileType::Directory,
+
+perm: 0o755,
+
+nlink: 2,
+
+uid: unsafe { libc::geteuid() },
+
+gid: unsafe { libc::getegid() },
+
+rdev: 0,
+
+blksize: BLOCK\_SIZE as u32,
+
+flags: 0,
+
+}
+
+}
+
+}
+
+impl Filesystem for CucfsV2Daemon {
+
+fn lookup(\&mut self, *req: \&Request\<'*\>, parent: u64, name: \&OsStr, reply: ReplyEntry) {
+
+if parent \== 1 && name \== "quarantine" {
+
+let mut attr \= self.root\_attr();
+
+attr.ino \= 2;
+
+reply.entry(\&TTL, \&attr, 0);
+
+return;
+
+}
+
+reply.error(libc::ENOENT);
+
+}
+
+fn getattr(\&mut self, *req: \&Request\<'*\>, ino: u64, \_fh: Option, reply: ReplyAttr) {
+
+match ino {
+
+1 \| 2 \=\> {
+
+let mut attr \= self.root\_attr();
+
+attr.ino \= ino;
+
+reply.attr(\&TTL, \&attr);
+
+}
+
+\_ \=\> reply.error(libc::ENOENT),
+
+}
+
+}
+
+fn readdir(\&mut self, *req: \&Request\<'*\>, ino: u64, \_fh: u64, offset: i64, mut reply: ReplyDirectory) {
+
+if ino \!= 1 && ino \!= 2 {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+let mut entries \= vec\!\[(ino, FileType::Directory, "."), (1, FileType::Directory, "..")\];
+
+if ino \== 1 {
+
+entries.push((2, FileType::Directory, "quarantine"));
+
+}
+
+for (i, (entry\_ino, kind, name)) in entries.into\_iter().enumerate().skip(offset as usize) {
+
+if reply.add(entry\_ino, (i \+ 1\) as i64, kind, name) {
+
+break;
+
+}
+
+}
+
+reply.ok();
+
+}
+
+fn open(\&mut self, *req: \&Request\<'*\>, \_ino: u64, \_flags: i32, reply: ReplyOpen) {
+
+let \_ \= Arc::new(self.backing\_fd);
+
+reply.opened(0, 0);
+
+}
+
+}
+
+fn parse\_human\_size(s: \&str) \-\> Result\<u64, String\> {
+
+let trimmed \= s.trim().to\_uppercase();
+
+let (num\_part, mult) \= if let Some(prefix) \= trimmed.strip\_suffix('G') {
+
+(prefix, 1024\_u64.pow(3))
+
+} else if let Some(prefix) \= trimmed.strip\_suffix('M') {
+
+(prefix, 1024\_u64.pow(2))
+
+} else if let Some(prefix) \= trimmed.strip\_suffix('K') {
+
+(prefix, 1024\_u64)
+
+} else {
+
+(trimmed.as\_str(), 1\_u64)
+
+};
+
+num\_part
+
+.parse::()
+
+.map(\|n\| n \* mult)
+
+.map\_err(\|e\| format\!("Invalid size '{}': {}", s, e))
+
+}
+
+fn main() {
+
+let args: Vec \= env::args().collect();
+
+if args.len() \< 2 {
+
+eprintln\!("Usage: {} \<mkfs\|ingest\|extract\|fsck\|mount\> ...", args\[0\]);
+
+std::process::exit(1);
+
+}
+
+match args\[1\].as\_str() {
+
+"mkfs" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let size\_bytes \= args.get(3).map(\|s\| parse\_human\_size(s).expect("Invalid size"));
+
+let label \= args.get(4).map(\|s\| s.as\_str()).unwrap\_or("GARDEN\_V2");
+
+let opts \= MkfsOptions {
+
+target,
+
+size\_bytes,
+
+label,
+
+drift\_gate\_max: 0.150,
+
+aperture\_c\_open: 0.850,
+
+aperture\_c\_hold: 0.700,
+
+k\_compat: 1.000,
+
+lambda\_cost: 0.100,
+
+};
+
+format\_volume(\&opts).expect("mkfs\_v2 failed");
+
+}
+
+"ingest" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let source \= Path::new(\&args\[3\]);
+
+let recursive \= args.iter().any(\|a\| a \== "-r" \|\| a \== "--recursive");
+
+let lock \= args.iter().any(\|a\| a \== "--lock");
+
+let uri\_prefix \= args.iter().skip(4).find(\|a\| \!a.starts\_with('-')).map(\|s\| s.as\_str());
+
+let opts \= IngestOptions {
+
+target,
+
+source,
+
+uri\_prefix,
+
+recursive,
+
+lock,
+
+min\_rho: 0.75,
+
+};
+
+ingest\_into\_volume(\&opts).expect("ingest\_v2 failed");
+
+}
+
+"extract" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let out\_dir \= Path::new(\&args\[3\]);
+
+let include\_quarantine \= args.iter().any(\|a\| a \== "--include-quarantine");
+
+let verbose \= args.iter().any(\|a\| a \== "-v" \|\| a \== "--verbose");
+
+let prefix \= args.iter().skip(4).find(\|a\| \!a.starts\_with('-')).map(\|s\| s.as\_str());
+
+let opts \= ExtractOptions {
+
+target,
+
+out\_dir,
+
+prefix,
+
+include\_quarantine,
+
+verbose,
+
+};
+
+std::process::exit(if extract\_from\_volume(\&opts).unwrap\_or(false) { 0 } else { 1 });
+
+}
+
+"fsck" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let repair \= args.iter().any(\|a\| a \== "--repair");
+
+let verbose \= args.iter().any(\|a\| a \== "-v" \|\| a \== "--verbose");
+
+let opts \= FsckOptions {
+
+target,
+
+repair,
+
+verbose,
+
+};
+
+std::process::exit(if verify\_volume(\&opts).unwrap\_or(false) { 0 } else { 1 });
+
+}
+
+"mount" \=\> {
+
+let image\_path \= Path::new(\&args\[2\]);
+
+let mountpoint \= Path::new(\&args\[3\]);
+
+let daemon \= CucfsV2Daemon::open\_volume(image\_path).expect("Open failed");
+
+let options \= vec\!\[
+
+MountOption::FSName("cucfs-v2".to\_string()),
+
+MountOption::DefaultPermissions,
+
+MountOption::Custom("passthrough".to\_string()),
+
+\];
+
+fuser::mount2(daemon, mountpoint, \&options).expect("Mount failed");
+
+}
+
+other \=\> {
+
+eprintln\!("Unknown subcommand '{}'", other);
+
+std::process::exit(1);
+
+}
+
+}
+
+}
+
+EOF
+
+11\. tests/v2\_roundtrip.rs
+
+cat \<\< 'EOF' \> "\${PROJECT\_DIR}/tests/v2\_roundtrip.rs"
+
+use std::fs::{self, OpenOptions};
+
+use std::io::{Seek, SeekFrom, Write};
+
+use std::os::unix::fs::PermissionsExt;
+
+use std::path::PathBuf;
+
+use std::process::Command;
+
+use std::time::{SystemTime, UNIX\_EPOCH};
+
+struct TempWorkspace {
+
+root: PathBuf,
+
+}
+
+impl TempWorkspace {
+
+fn new(prefix: \&str) \-\> Self {
+
+let nanos \= SystemTime::now()
+
+.duration\_since(UNIX\_EPOCH)
+
+.unwrap\_or\_default()
+
+.as\_nanos();
+
+let root \= std::env::temp\_dir().join(format\!("{}*{}*{}", prefix, std::process::id(), nanos));
+
+fs::create\_dir\_all(\&root).expect("Failed to create temp test workspace");
+
+Self { root }
+
+}
+
+}
+
+impl Drop for TempWorkspace {
+
+fn drop(\&mut self) {
+
+let \_ \= fs::remove\_dir\_all(\&self.root);
+
+}
+
+}
+
+\#\[test\]
+
+fn test\_cucfs\_v2\_full\_roundtrip\_and\_sb\_recovery() {
+
+let ws \= TempWorkspace::new("cucfs\_v2\_roundtrip");
+
+let bin \= env\!("CARGO\_BIN\_EXE\_cucfs-v2");
+
+let img\_path \= ws.root.join("garden\_v2\_test.img");
+
+assert\!(Command::new(bin)
+
+.args(\["mkfs", img\_path.to\_str().unwrap(), "32M", "TEST\_V2"\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let src\_dir \= ws.root.join("bundle");
+
+fs::create\_dir\_all(\&src\_dir).unwrap();
+
+let json\_payload \= r\#"{"seed\_id":"FR-205","law":"C \= O \* E \* H \* X","coherent":true}"\#.repeat(64);
+
+fs::write(src\_dir.join("FR-205.json"), \&json\_payload).unwrap();
+
+let pak\_payload \= b"UNREAL\_PAK\_HEADER\_V11\_MESH\_VERTEX\_DATA\_BLOCK\_0001\_".repeat(128);
+
+fs::write(src\_dir.join("level\_01.pak"), \&pak\_payload).unwrap();
+
+let mut noisy\_bytes \= vec\!\[0u8; 4096\];
+
+for (i, b) in noisy\_bytes.iter\_mut().enumerate() {
+
+\*b \= if i % 2 \== 0 { 0x00 } else { ((i \* 73 \+ 19\) & 0xFF) as u8 };
+
+}
+
+fs::write(src\_dir.join("corrupt\_noise.bin"), \&noisy\_bytes).unwrap();
+
+let out\_ingest \= Command::new(bin)
+
+.args(\["ingest", img\_path.to\_str().unwrap(), src\_dir.to\_str().unwrap(), "-r", "vault"\])
+
+.output()
+
+.unwrap();
+
+assert\!(out\_ingest.status.success());
+
+assert\!(String::from\_utf8\_lossy(\&out\_ingest.stdout)
+
+.contains("Coherent Files : 2 \| Quarantined Files: 1"));
+
+let out\_fsck \= Command::new(bin)
+
+.args(\["fsck", img\_path.to\_str().unwrap(), "-v"\])
+
+.output()
+
+.unwrap();
+
+assert\!(out\_fsck.status.success());
+
+let fsck\_stdout \= String::from\_utf8\_lossy(\&out\_fsck.stdout);
+
+assert\!(fsck\_stdout.contains("Codec=2"));
+
+assert\!(fsck\_stdout.contains("Codec=1"));
+
+{
+
+let mut f \= OpenOptions::new().read(true).write(true).open(\&img\_path).unwrap();
+
+f.seek(SeekFrom::Start(4096)).unwrap();
+
+f.write\_all(&\[0xDE, 0xAD, 0xBE, 0xEF\].repeat(1024)).unwrap();
+
+f.sync\_all().unwrap();
+
+}
+
+assert\!(Command::new(bin)
+
+.args(\["fsck", img\_path.to\_str().unwrap(), "--repair"\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+assert\!(Command::new(bin)
+
+.args(\["fsck", img\_path.to\_str().unwrap()\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let extract\_dir \= ws.root.join("restored\_v2");
+
+assert\!(Command::new(bin)
+
+.args(\["extract", img\_path.to\_str().unwrap(), extract\_dir.to\_str().unwrap(), "-v"\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+assert\_eq\!(
+
+fs::read\_to\_string(extract\_dir.join("vault").join("FR-205.json")).unwrap(),
+
+json\_payload
+
+);
+
+assert\_eq\!(
+
+fs::read(extract\_dir.join("vault").join("level\_01.pak")).unwrap(),
+
+pak\_payload
+
+);
+
+assert\!(\!extract\_dir.join("quarantine").join("corrupt\_noise.bin").exists());
+
+}
+
+\#\[test\]
+
+fn test\_multipage\_btree\_split\_and\_merkle\_proof() {
+
+let ws \= TempWorkspace::new("cucfs\_v2\_btree\_stress");
+
+let bin \= env\!("CARGO\_BIN\_EXE\_cucfs-v2");
+
+let img\_path \= ws.root.join("stress\_btree.img");
+
+assert\!(Command::new(bin)
+
+.args(\["mkfs", img\_path.to\_str().unwrap(), "64M", "BTREE\_STRESS"\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let batch\_dir \= ws.root.join("seeds\_batch");
+
+fs::create\_dir\_all(\&batch\_dir).unwrap();
+
+let mut expected\_contents \= Vec::with\_capacity(65);
+
+for idx in 0..65 {
+
+let fname \= format\!("seed\_{:03}.json", idx);
+
+let body \= format\!(
+
+"{{"seed\_index": {}, "manifold": "CUCFS-v2.1", "law": "C \= O \* E \* H \* X", "payload": "{}"}}",
+
+idx,
+
+"coherence\_invariant\_block\_".repeat(24)
+
+);
+
+fs::write(batch\_dir.join(\&fname), \&body).unwrap();
+
+expected\_contents.push((fname, body));
+
+}
+
+let out\_ingest \= Command::new(bin)
+
+.args(\["ingest", img\_path.to\_str().unwrap(), batch\_dir.to\_str().unwrap(), "-r", "almanac"\])
+
+.output()
+
+.unwrap();
+
+assert\!(out\_ingest.status.success());
+
+assert\!(String::from\_utf8\_lossy(\&out\_ingest.stdout)
+
+.contains("Coherent Files : 65 \| Quarantined Files: 0"));
+
+let out\_fsck \= Command::new(bin)
+
+.args(\["fsck", img\_path.to\_str().unwrap()\])
+
+.output()
+
+.unwrap();
+
+assert\!(out\_fsck.status.success());
+
+let fsck\_stdout \= String::from\_utf8\_lossy(\&out\_fsck.stdout);
+
+assert\!(fsck\_stdout.contains("67 active, 0 quarantined"));
+
+assert\!(fsck\_stdout.contains("fsck\_v2 PASSED"));
+
+let restored\_dir \= ws.root.join("restored\_stress");
+
+assert\!(Command::new(bin)
+
+.args(\["extract", img\_path.to\_str().unwrap(), restored\_dir.to\_str().unwrap()\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+for (fname, expected\_body) in \&expected\_contents {
+
+let actual \= fs::read\_to\_string(restored\_dir.join("almanac").join(fname)).unwrap();
+
+assert\_eq\!(\&actual, expected\_body);
+
+}
+
+}
+
+\#\[test\]
+
+fn test\_domain\_policy\_schema\_enforcement() {
+
+let ws \= TempWorkspace::new("cucfs\_v2\_policy");
+
+let bin \= env\!("CARGO\_BIN\_EXE\_cucfs-v2");
+
+let img\_path \= ws.root.join("policy\_test.img");
+
+assert\!(Command::new(bin)
+
+.args(\["mkfs", img\_path.to\_str().unwrap(), "32M", "POLICY\_TEST"\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let almanac\_dir \= ws.root.join("almanac");
+
+fs::create\_dir\_all(\&almanac\_dir).unwrap();
+
+let policy\_json \= r\#"{
+
+"policy\_id": "almanac-strict-schema-v1",
+
+"evaluator": "json\_schema",
+
+"drift\_gate\_max": 0.100,
+
+"required\_json\_keys": \["seed\_id", "domain", "status"\],
+
+"min\_bytes": 16
+
+}"\#;
+
+fs::write(almanac\_dir.join(".cucfs\_policy.json"), policy\_json).unwrap();
+
+let valid\_seed \= r\#"{"seed\_id": "FR-901", "domain": "sheaf\_gluing", "status": "coherent"}"\#;
+
+fs::write(almanac\_dir.join("valid\_seed.json"), valid\_seed).unwrap();
+
+let incomplete\_seed \= r\#"{"seed\_id": "FR-902", "domain": "sheaf\_gluing"}"\#;
+
+fs::write(almanac\_dir.join("incomplete\_seed.json"), incomplete\_seed).unwrap();
+
+let out\_ingest \= Command::new(bin)
+
+.args(\["ingest", img\_path.to\_str().unwrap(), almanac\_dir.to\_str().unwrap(), "-r", "almanac"\])
+
+.output()
+
+.unwrap();
+
+assert\!(out\_ingest.status.success());
+
+let ingest\_stdout \= String::from\_utf8\_lossy(\&out\_ingest.stdout);
+
+assert\!(ingest\_stdout.contains("\[POLICY QUARANTINE\] 'almanac/incomplete\_seed.json'"));
+
+assert\!(ingest\_stdout.contains("Missing required JSON keys: \["status"\]"));
+
+assert\!(ingest\_stdout.contains("Coherent Files : 2 \| Quarantined Files: 1"));
+
+assert\!(Command::new(bin)
+
+.args(\["fsck", img\_path.to\_str().unwrap(), "-v"\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let extract\_dir \= ws.root.join("extracted\_policy");
+
+assert\!(Command::new(bin)
+
+.args(\["extract", img\_path.to\_str().unwrap(), extract\_dir.to\_str().unwrap()\])
+
+.status()
+
+.unwrap()
+
+.success());
+
+let restored\_valid \= extract\_dir.join("almanac").join("valid\_seed.json");
+
+let restored\_policy \= extract\_dir.join("almanac").join(".cucfs\_policy.json");
+
+let excluded\_incomplete \= extract\_dir.join("quarantine").join("incomplete\_seed.json");
+
+assert\!(restored\_valid.exists());
+
+assert\!(restored\_policy.exists());
+
+assert\!(\!excluded\_incomplete.exists());
+
+let perms \= fs::metadata(\&restored\_policy).unwrap().permissions();
+
+assert\_eq\!(perms.mode() & 0o777, 0o444);
+
+}
+
+EOF
+
+echo "\[2/3\] Project files written successfully."
+
+if command \-v cargo \>/dev/null 2\>&1; then
+
+echo "\[3/3\] Building CUCFS v2.1 release binary and running all integration tests..."
+
+cd "\${PROJECT\_DIR}"
+
+cargo test \--release \-- \--nocapture
+
+echo "\[OK\] CUCFS v2.1 built and verified\! Binary ready at ./\${PROJECT\_DIR}/target/release/cucfs-v2"
+
+else
+
+echo "\[3/3\] 'cargo' not installed yet. When on Ubuntu, run:"
+
+echo " sudo apt update && sudo apt install \-y cargo rustc libfuse3-dev pkg-config"
+
+echo " cd \${PROJECT\_DIR} && cargo test \--release"
+
+fi
+
+Wire \*\*live FUSE passthrough extent reads/writes\*\* into \`CucfsV2Daemon\` in \`src/main.rs\` so mounted v2 volumes serve files directly from the \`CUCB\` B+ trees and add the cheatsheet please
+
+Here is the complete, drop-in **src/main.rs** wiring live FUSE reads, writes, directory hierarchies, LZ4/Zstd slab decompression, policy-gated CoW commits, and xattr telemetry directly into your **CUCB B+ trees**—followed by the **COMMANDS.md** quick-reference cheat sheet covering every command for both **CUCFS v1** and **CUCFS v2.1**.
+
+---
+
+1\. Complete Live FUSE Daemon (cucfs-v2/src/main.rs)
+
+Replace cucfs-v2/src/main.rs with this complete file. It maps your multi-page CUCB B+ tree nodes (active\_ledger\_root and quarantine\_root) directly to POSIX inodes, decompresses LZ4 and Zstd slabs transparently on read(), stages incoming writes in memory buffers, runs evaluate\_with\_policy \+ compress\_slab on flush() / release(), updates the CUCB B+ trees and RagEdgeV2 graph, and flips SB\_0 and SB\_1 atomically:
+
+rust
+
+```
+mod btree;
+mod compression;
+mod extract;
+mod fsck;
+mod ingest;
+mod layout;
+mod mkfs;
+mod policy;
+
+use std::collections::{HashMap, HashSet};
+use std::env;
+use std::ffi::OsStr;
+use std::fs::OpenOptions;
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use fuser::{
+    FileAttr, FileType, Filesystem, MountOption, ReplyAttr, ReplyCreate, ReplyData,
+    ReplyDirectory, ReplyEmpty, ReplyEntry, ReplyOpen, ReplyWrite, ReplyXattr, Request,
+};
+use memmap2::MmapMut;
+
+use crate::btree::{
+    read_all_rag_edges_from_btree, read_all_stalks_from_btree, write_rag_btree,
+    write_stalk_btree, DynamicBlockAllocator,
+};
+use crate::compression::{blocks_for_slab, compress_slab, decompress_slab, select_profile_for_uri};
+use crate::extract::{extract_from_volume, ExtractOptions};
+use crate::fsck::{verify_volume, FsckOptions};
+use crate::ingest::{ingest_into_volume, IngestOptions};
+use crate::layout::{
+    ExtentRun, RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK_SIZE, CODEC_NONE, EDGE_ACTIVE,
+    EDGE_CROSS_DIR, EDGE_HARMONIC_LOCK, FLAG_COHERENT_CLEAN, FLAG_QUARANTINE_ALERT,
+    STALK_ACTIVE, STALK_DIRECTORY, STALK_INVARIANT_LOCKED, STALK_QUARANTINED,
+};
+use crate::mkfs::{format_volume, MkfsOptions};
+use crate::policy::{evaluate_with_policy, DomainPolicy, POLICY_FILENAME};
+
+const TTL: Duration = Duration::from_secs(1);
+const ROOT_INO: u64 = 1;
+const QUARANTINE_INO: u64 = 2;
+const INODE_OFFSET: u64 = 100;
+
+struct OpenHandle {
+    ino: u64,
+    vpath: String,
+    buffer: Vec<u8>,
+    dirty: bool,
+}
+
+struct CucfsV2Daemon {
+    mmap: MmapMut,
+    total_blocks: u64,
+    sb: SuperblockV2,
+    active_by_uri: HashMap<String, StalkRecordV2>,
+    quar_by_name: HashMap<String, StalkRecordV2>,
+    ino_to_vpath: HashMap<u64, String>,
+    vpath_to_ino: HashMap<String, u64>,
+    rag_edges: Vec<RagEdgeV2>,
+    max_stalk_id: u64,
+    max_edge_id: u64,
+    alloc: DynamicBlockAllocator,
+    handles: HashMap<u64, OpenHandle>,
+    next_fh: u64,
+}
+
+impl CucfsV2Daemon {
+    fn open_volume(image_path: &Path) -> std::io::Result<Self> {
+        let file = OpenOptions::new().read(true).write(true).open(image_path)?;
+        let mmap = unsafe { MmapMut::map_mut(&file)? };
+
+        if mmap.len() < BLOCK_SIZE * 16 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Image smaller than minimum 16-block CUCFS v2 geometry",
+            ));
+        }
+
+        let total_blocks = (mmap.len() / BLOCK_SIZE) as u64;
+        let last_block_off = ((total_blocks - 1) as usize) * BLOCK_SIZE;
+
+        let sb0: SuperblockV2 = *bytemuck::from_bytes(&mmap[BLOCK_SIZE..BLOCK_SIZE * 2]);
+        let sb1: SuperblockV2 =
+            *bytemuck::from_bytes(&mmap[last_block_off..last_block_off + BLOCK_SIZE]);
+
+        let sb = if sb0.verify_mac() {
+            sb0
+        } else if sb1.verify_mac() {
+            eprintln!("[WARN] SB_0 invalid; mounted via verified Backup Superblock SB_1.");
+            sb1
+        } else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Both Superblocks failed BLAKE3 MAC verification",
+            ));
+        };
+
+        let (active_recs, active_pages, _) =
+            read_all_stalks_from_btree(&mmap, sb.active_ledger_root, total_blocks)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+
+        let (quar_recs, quar_pages, _) =
+            read_all_stalks_from_btree(&mmap, sb.quarantine_root, total_blocks)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+
+        let (rag_edges, rag_pages) =
+            read_all_rag_edges_from_btree(&mmap, sb.rag_index_root, total_blocks)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+
+        let mut high_water = sb.free_space_root.max(6);
+        for &p in active_pages.iter().chain(&quar_pages).chain(&rag_pages) {
+            high_water = high_water.max(p + 1);
+        }
+
+        let mut active_by_uri = HashMap::new();
+        let mut quar_by_name = HashMap::new();
+        let mut ino_to_vpath = HashMap::new();
+        let mut vpath_to_ino = HashMap::new();
+        let mut max_stalk_id: u64 = 0;
+
+        ino_to_vpath.insert(ROOT_INO, "/".to_string());
+        vpath_to_ino.insert("/".to_string(), ROOT_INO);
+        ino_to_vpath.insert(QUARANTINE_INO, "/quarantine".to_string());
+        vpath_to_ino.insert("/quarantine".to_string(), QUARANTINE_INO);
+
+        for rec in active_recs {
+            max_stalk_id = max_stalk_id.max(rec.stalk_id);
+            if rec.byte_length > 0 && (rec.stalk_flags & STALK_DIRECTORY) == 0 {
+                let end_blk =
+                    rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+                high_water = high_water.max(end_blk);
+            }
+            let uri = Self::decode_uri(&rec);
+            let vpath = format!("/{}", uri);
+            let ino = INODE_OFFSET + rec.stalk_id;
+            ino_to_vpath.insert(ino, vpath.clone());
+            vpath_to_ino.insert(vpath, ino);
+            active_by_uri.insert(uri, rec);
+        }
+
+        for rec in quar_recs {
+            max_stalk_id = max_stalk_id.max(rec.stalk_id);
+            if rec.byte_length > 0 {
+                let end_blk =
+                    rec.primary_extent.physical_block + (rec.primary_extent.block_count as u64);
+                high_water = high_water.max(end_blk);
+            }
+            let uri = Self::decode_uri(&rec);
+            let fname = uri.rsplit('/').next().unwrap_or(&uri).to_string();
+            let vpath = format!("/quarantine/{}", fname);
+            let ino = INODE_OFFSET + rec.stalk_id;
+            ino_to_vpath.insert(ino, vpath.clone());
+            vpath_to_ino.insert(vpath, ino);
+            quar_by_name.insert(fname, rec);
+        }
+
+        let max_edge_id = rag_edges.iter().map(|e| e.edge_id).max().unwrap_or(0);
+        let alloc = DynamicBlockAllocator::new(total_blocks, high_water);
+
+        println!(
+            "[CUCFS v2.1 LIVE] Mounted Volume | Epoch={} | Active={} | Quarantined={} | RAG Edges={}",
+            sb.generation_epoch,
+            active_by_uri.len(),
+            quar_by_name.len(),
+            rag_edges.len()
+        );
+
+        std::mem::forget(file);
+
+        Ok(Self {
+            mmap,
+            total_blocks,
+            sb,
+            active_by_uri,
+            quar_by_name,
+            ino_to_vpath,
+            vpath_to_ino,
+            rag_edges,
+            max_stalk_id,
+            max_edge_id,
+            alloc,
+            handles: HashMap::new(),
+            next_fh: 10,
+        })
+    }
+
+    fn decode_uri(rec: &StalkRecordV2) -> String {
+        std::str::from_utf8(&rec.name_or_uri)
+            .unwrap_or("")
+            .trim_end_matches('\0')
+            .to_string()
+    }
+
+    fn dir_attr(&self, ino: u64, perm: u16, ts_ns: u64) -> FileAttr {
+        let ts = UNIX_EPOCH + Duration::from_nanos(ts_ns);
+        FileAttr {
+            ino,
+            size: BLOCK_SIZE as u64,
+            blocks: 1,
+            atime: ts,
+            mtime: ts,
+            ctime: ts,
+            crtime: ts,
+            kind: FileType::Directory,
+            perm,
+            nlink: 2,
+            uid: unsafe { libc::geteuid() },
+            gid: unsafe { libc::getegid() },
+            rdev: 0,
+            blksize: BLOCK_SIZE as u32,
+            flags: 0,
+        }
+    }
+
+    fn rec_to_attr(&self, ino: u64, rec: &StalkRecordV2) -> FileAttr {
+        let is_dir = (rec.stalk_flags & STALK_DIRECTORY) != 0;
+        let is_locked = (rec.stalk_flags & STALK_INVARIANT_LOCKED) != 0;
+        let ctime = UNIX_EPOCH + Duration::from_nanos(rec.created_ns);
+        let mtime = UNIX_EPOCH + Duration::from_nanos(rec.modified_ns);
+
+        if is_dir {
+            return self.dir_attr(ino, if is_locked { 0o555 } else { 0o755 }, rec.modified_ns);
+        }
+
+        FileAttr {
+            ino,
+            size: rec.byte_length,
+            blocks: (rec.primary_extent.block_count as u64) * 8,
+            atime: mtime,
+            mtime,
+            ctime,
+            crtime: ctime,
+            kind: FileType::RegularFile,
+            perm: if is_locked { 0o444 } else { 0o644 },
+            nlink: 1,
+            uid: unsafe { libc::geteuid() },
+            gid: unsafe { libc::getegid() },
+            rdev: 0,
+            blksize: BLOCK_SIZE as u32,
+            flags: 0,
+        }
+    }
+
+    fn lookup_record_by_ino(&self, ino: u64) -> Option<&StalkRecordV2> {
+        let vpath = self.ino_to_vpath.get(&ino)?;
+        if let Some(qname) = vpath.strip_prefix("/quarantine/") {
+            self.quar_by_name.get(qname)
+        } else {
+            let uri = vpath.trim_start_matches('/');
+            self.active_by_uri.get(uri)
+        }
+    }
+
+    fn read_extent_payload(&self, rec: &StalkRecordV2) -> Result<Vec<u8>, i32> {
+        if rec.byte_length == 0 {
+            return Ok(Vec::new());
+        }
+        let ext = rec.primary_extent;
+        let end_blk = ext.physical_block + (ext.block_count as u64);
+        if ext.physical_block == 0 || end_blk >= self.total_blocks {
+            return Err(libc::EIO);
+        }
+        let raw_slab = &self.mmap
+            [(ext.physical_block as usize) * BLOCK_SIZE..(end_blk as usize) * BLOCK_SIZE];
+        decompress_slab(raw_slab, ext.codec, rec.byte_length as usize).map_err(|_| libc::EIO)
+    }
+
+    /// Resolve `.cucfs_policy.json` from the in-memory B+ tree namespace by walking up parent URIs
+    fn resolve_live_policy(&self, uri: &str) -> DomainPolicy {
+        let mut cursor = uri.rsplit_once('/').map(|(d, _)| d.to_string());
+        loop {
+            let policy_uri = match &cursor {
+                Some(dir) if !dir.is_empty() => format!("{}/{}", dir, POLICY_FILENAME),
+                _ => POLICY_FILENAME.to_string(),
+            };
+            if let Some(pol_rec) = self.active_by_uri.get(&policy_uri) {
+```
+
+Use code with caution.
+
+if let Ok(bytes) \= self.read\_extent\_payload(pol\_rec) {
+
+if let Ok(raw\_str) \= std::str::from\_utf8(\&bytes) {
+
+return DomainPolicy::from\_json\_str(raw\_str, self.sb.drift\_gate\_max);
+
+}
+
+}
+
+}
+
+match cursor {
+
+Some(dir) if \!dir.is\_empty() \=\> {
+
+cursor \= dir.rsplit\_once('/').map(\|(parent, \_)\| parent.to\_string());
+
+}
+
+\_ \=\> break,
+
+}
+
+}
+
+DomainPolicy::with\_default\_drift(self.sb.drift\_gate\_max)
+
+}
+
+/// Persist updated Active, Quarantine & RAG B+ trees and atomically flip SB\_0 and SB\_1
+
+fn sync\_btree\_and\_superblocks(\&mut self, updated\_stalk: Option) \-\> Result\<(), i32\> {
+
+let (*, old\_active\_pages, ) \=*
+
+*read\_all\_stalks\_from\_btree(\&self.mmap, self.sb.active\_ledger\_root, self.total\_blocks)*
+
+*.map\_err(\|\| libc::EIO)?;*
+
+*let (*, old\_quar\_pages, *) \=*
+
+*read\_all\_stalks\_from\_btree(\&self.mmap, self.sb.quarantine\_root, self.total\_blocks)*
+
+*.map\_err(\|*\| libc::EIO)?;
+
+let (*, old\_rag\_pages) \=*
+
+*read\_all\_rag\_edges\_from\_btree(\&self.mmap, self.sb.rag\_index\_root, self.total\_blocks)*
+
+*.map\_err(\|*\| libc::EIO)?;
+
+let mut sorted\_active: Vec \= self.active\_by\_uri.values().copied().collect();
+
+sorted\_active.sort\_by\_key(\|r\| r.stalk\_id);
+
+let mut sorted\_quar: Vec \= self.quar\_by\_name.values().copied().collect();
+
+sorted\_quar.sort\_by\_key(\|r\| r.stalk\_id);
+
+let new\_epoch \= self.sb.generation\_epoch \+ 1;
+
+let (new\_active\_root, new\_merkle) \=
+
+write\_stalk\_btree(\&mut self.mmap, \&mut self.alloc, new\_epoch, \&sorted\_active)
+
+.map\_err(\|\_\| libc::ENOSPC)?;
+
+let (new\_quar\_root, *) \=*
+
+*write\_stalk\_btree(\&mut self.mmap, \&mut self.alloc, new\_epoch, \&sorted\_quar)*
+
+*.map\_err(\|*\| libc::ENOSPC)?;
+
+// Update RAG edges if a coherent file was committed
+
+if let Some(src) \= updated\_stalk {
+
+self.rag\_edges
+
+.retain(\|e\| e.src\_stalk\_id \!= src.stalk\_id && e.dst\_stalk\_id \!= src.stalk\_id);
+
+let src\_uri \= Self::decode\_uri(\&src);
+
+let src\_dir \= src\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+let now\_ns \= src.modified\_ns;
+
+for peer in \&sorted\_active {
+
+if peer.stalk\_id \== src.stalk\_id \|\| (peer.stalk\_flags & STALK\_DIRECTORY) \!= 0 {
+
+continue;
+
+}
+
+let mut dot: i32 \= 0;
+
+let mut na: i32 \= 0;
+
+let mut nb: i32 \= 0;
+
+let mut shared: u16 \= 0;
+
+for i in 0..32 {
+
+let va \= src.rune\_stalk\_32\[i\] as i32;
+
+let vb \= peer.rune\_stalk\_32\[i\] as i32;
+
+dot \+= va \* vb;
+
+na \+= va \* va;
+
+nb \+= vb \* vb;
+
+if va \!= 0 && va \== vb {
+
+shared \+= 1;
+
+}
+
+}
+
+if na \> 0 && nb \> 0 {
+
+let rho \= ((dot as f32) / ((na as f32).sqrt() \* (nb as f32).sqrt()) \* 10000.0)
+
+.round()
+
+/ 10000.0;
+
+if rho \>= 0.75 {
+
+let peer\_uri \= Self::decode\_uri(peer);
+
+let peer\_dir \= peer\_uri.rsplit\_once('/').map(\|(d, \_)\| d).unwrap\_or("");
+
+let mut e\_flags \= EDGE\_ACTIVE;
+
+if rho \>= 0.90 {
+
+e\_flags \|= EDGE\_HARMONIC\_LOCK;
+
+}
+
+if src\_dir \!= peer\_dir {
+
+e\_flags \|= EDGE\_CROSS\_DIR;
+
+}
+
+self.max\_edge\_id \+= 1;
+
+let mut edge \= RagEdgeV2 {
+
+edge\_id: self.max\_edge\_id,
+
+src\_stalk\_id: src.stalk\_id,
+
+dst\_stalk\_id: peer.stalk\_id,
+
+resonance\_weight: rho,
+
+phase\_delta: ((src.score\_c \- peer.score\_c).abs() \* 10000.0).round()
+
+/ 10000.0,
+
+edge\_flags: e\_flags,
+
+shared\_runes: shared,
+
+created\_ns: now\_ns,
+
+reserved\_zero: \[0u8; 4\],
+
+edge\_blake3\_128: \[0u8; 16\],
+
+};
+
+let raw \= bytemuck::bytes\_of(\&edge);
+
+let mac \= blake3::hash(\&raw\[..0x30\]);
+
+edge.edge\_blake3\_128.copy\_from\_slice(\&mac.as\_bytes()\[..16\]);
+
+self.rag\_edges.push(edge);
+
+}
+
+}
+
+}
+
+}
+
+// Prune any RAG edges pointing to removed/quarantined records
+
+let valid\_ids: HashSet \= sorted\_active.iter().map(\|r\| r.stalk\_id).collect();
+
+self.rag\_edges
+
+.retain(\|e\| valid\_ids.contains(\&e.src\_stalk\_id) && valid\_ids.contains(\&e.dst\_stalk\_id));
+
+self.rag\_edges.sort\_by\_key(\|e\| e.edge\_id);
+
+let (new\_rag\_root, *) \=*
+
+*write\_rag\_btree(\&mut self.mmap, \&mut self.alloc, new\_epoch, \&self.rag\_edges)*
+
+*.map\_err(\|*\| libc::ENOSPC)?;
+
+for old\_blk in old\_active\_pages
+
+.into\_iter()
+
+.chain(old\_quar\_pages)
+
+.chain(old\_rag\_pages)
+
+{
+
+self.alloc.free\_block(old\_blk);
+
+}
+
+let total\_recs \= sorted\_active.len() \+ sorted\_quar.len();
+
+let avg\_c \= if total\_recs \== 0 {
+
+1.0
+
+} else {
+
+sorted\_active
+
+.iter()
+
+.chain(sorted\_quar.iter())
+
+.map(\|r\| r.score\_c)
+
+.sum::()
+
+/ (total\_recs as f32)
+
+};
+
+self.sb.prev\_sb\_blake3 \= self.sb.superblock\_blake3;
+
+self.sb.generation\_epoch \= new\_epoch;
+
+self.sb.active\_ledger\_root \= new\_active\_root;
+
+self.sb.quarantine\_root \= new\_quar\_root;
+
+self.sb.rag\_index\_root \= new\_rag\_root;
+
+self.sb.free\_space\_root \= self.alloc.next\_unallocated;
+
+self.sb.free\_blocks \= self.alloc.free\_count();
+
+self.sb.global\_coherence \= (avg\_c \* 10000.0).round() / 10000.0;
+
+self.sb.quarantined\_count \= sorted\_quar.len() as u32;
+
+self.sb.state\_flags \= if self.sb.quarantined\_count \> 0 {
+
+FLAG\_QUARANTINE\_ALERT
+
+} else {
+
+FLAG\_COHERENT\_CLEAN
+
+};
+
+self.sb.merkle\_root\_blake3 \= new\_merkle;
+
+self.sb.superblock\_blake3 \= self.sb.compute\_mac();
+
+let sb\_bytes \= \*bytemuck::bytes\_of(\&self.sb);
+
+let last\_block\_off \= ((self.total\_blocks \- 1\) as usize) \* BLOCK\_SIZE;
+
+self.mmap\[BLOCK\_SIZE..BLOCK\_SIZE \* 2\].copy\_from\_slice(\&sb\_bytes);
+
+self.mmap.flush().map\_err(\|*\| libc::EIO)?;*
+
+*self.mmap\[last\_block\_off..last\_block\_off \+ BLOCK\_SIZE\].copy\_from\_slice(\&sb\_bytes);*
+
+*self.mmap.flush().map\_err(\|*\| libc::EIO)?;
+
+Ok(())
+
+}
+
+fn commit\_handle\_buffer(\&mut self, fh: u64) \-\> Result\<(), i32\> {
+
+let (ino, vpath, payload) \= match self.handles.get\_mut(\&fh) {
+
+Some(h) if h.dirty \=\> {
+
+h.dirty \= false;
+
+(h.ino, h.vpath.clone(), h.buffer.clone())
+
+}
+
+\_ \=\> return Ok(()),
+
+};
+
+let uri \= vpath.trim\_start\_matches('/').to\_string();
+
+if uri.len() \> 55 {
+
+return Err(libc::ENAMETOOLONG);
+
+}
+
+let parent\_id \= if let Some(prev) \= self.active\_by\_uri.get(\&uri) {
+
+if (prev.stalk\_flags & STALK\_INVARIANT\_LOCKED) \!= 0 {
+
+return Err(libc::EPERM);
+
+}
+
+prev.stalk\_id
+
+} else {
+
+0
+
+};
+
+let is\_policy\_file \= uri.ends\_with(POLICY\_FILENAME);
+
+let policy \= self.resolve\_live\_policy(\&uri);
+
+let outcome \= evaluate\_with\_policy(\&uri, \&payload, \&policy);
+
+let (score\_o, score\_e, score\_h, score\_x) \= outcome.scores;
+
+let score\_c \= score\_o \* score\_e \* score\_h \* score\_x;
+
+let margin \= (score\_c \* self.sb.k\_compat) \- self.sb.lambda\_cost;
+
+let passed\_gate \= (outcome.drift\_d \<= policy.drift\_gate\_max) && (margin \> 0.0);
+
+let profile \= select\_profile\_for\_uri(\&uri, \&payload);
+
+let compressed \= compress\_slab(\&payload, profile).map\_err(\|*\| libc::EIO)?;*
+
+*let blocks\_needed \= blocks\_for\_slab(compressed.data.len());*
+
+*let phys\_block \= self*
+
+*.alloc*
+
+*.alloc\_contiguous(blocks\_needed as u64)*
+
+*.map\_err(\|*\| libc::ENOSPC)?;
+
+let write\_off \= (phys\_block as usize) \* BLOCK\_SIZE;
+
+let alloc\_bytes \= (blocks\_needed as usize) \* BLOCK\_SIZE;
+
+self.mmap\[write\_off..write\_off \+ alloc\_bytes\].fill(0);
+
+self.mmap\[write\_off..write\_off \+ compressed.data.len()\].copy\_from\_slice(\&compressed.data);
+
+let now\_ns \= SystemTime::now()
+
+.duration\_since(UNIX\_EPOCH)
+
+.unwrap\_or\_default()
+
+.as\_nanos() as u64;
+
+let mut uri\_buf \= \[0u8; 56\];
+
+uri\_buf\[..uri.len()\].copy\_from\_slice(uri.as\_bytes());
+
+let should\_lock \= policy.auto\_lock\_on\_pass \|\| is\_policy\_file;
+
+self.max\_stalk\_id \+= 1;
+
+let mut stalk \= StalkRecordV2 {
+
+stalk\_id: self.max\_stalk\_id,
+
+parent\_stalk\_id: parent\_id,
+
+created\_ns: now\_ns,
+
+modified\_ns: now\_ns,
+
+byte\_length: payload.len() as u64,
+
+primary\_extent: ExtentRun {
+
+logical\_offset: 0,
+
+physical\_block: phys\_block,
+
+block\_count: blocks\_needed,
+
+flags: 0x01,
+
+codec: compressed.codec,
+
+},
+
+overflow\_extent\_blk: 0,
+
+stalk\_flags: if passed\_gate {
+
+STALK\_ACTIVE \| if should\_lock { STALK\_INVARIANT\_LOCKED } else { 0 }
+
+} else {
+
+STALK\_ACTIVE \| STALK\_QUARANTINED
+
+},
+
+aperture\_state: if passed\_gate { 10000 } else { 2500 },
+
+score\_o,
+
+score\_e,
+
+score\_h,
+
+score\_x,
+
+score\_c,
+
+drift\_d: outcome.drift\_d,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(\&outcome.runes),
+
+rune\_stalk\_32: outcome.runes,
+
+payload\_blake3: outcome.payload\_blake3,
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: \[0u8; 32\],
+
+};
+
+stalk.record\_blake3 \= stalk.compute\_mac();
+
+let new\_ino \= INODE\_OFFSET \+ stalk.stalk\_id;
+
+// Clean up temporary inode mapping from create()
+
+self.ino\_to\_vpath.remove(\&ino);
+
+self.vpath\_to\_ino.remove(\&vpath);
+
+if passed\_gate {
+
+let fname \= uri.rsplit('/').next().unwrap\_or(\&uri).to\_string();
+
+if let Some(old\_q) \= self.quar\_by\_name.remove(\&fname) {
+
+let q\_vp \= format\!("/quarantine/{}", fname);
+
+self.vpath\_to\_ino.remove(\&q\_vp);
+
+self.ino\_to\_vpath.remove(&(INODE\_OFFSET \+ old\_q.stalk\_id));
+
+}
+
+self.active\_by\_uri.insert(uri, stalk);
+
+self.ino\_to\_vpath.insert(new\_ino, vpath.clone());
+
+self.vpath\_to\_ino.insert(vpath.clone(), new\_ino);
+
+if let Some(h) \= self.handles.get\_mut(\&fh) {
+
+h.ino \= new\_ino;
+
+}
+
+self.sync\_btree\_and\_superblocks(Some(stalk))?;
+
+println\!(
+
+"\[V2 COHERENT COMMIT\] {} \| Epoch={} \| C={:.4} \| D={:.4} \| Codec={}",
+
+vpath, self.sb.generation\_epoch, score\_c, outcome.drift\_d, compressed.codec
+
+);
+
+} else {
+
+let fname \= uri.rsplit('/').next().unwrap\_or(\&uri).to\_string();
+
+let q\_vpath \= format\!("/quarantine/{}", fname);
+
+self.active\_by\_uri.remove(\&uri);
+
+self.quar\_by\_name.insert(fname, stalk);
+
+self.ino\_to\_vpath.insert(new\_ino, q\_vpath.clone());
+
+self.vpath\_to\_ino.insert(q\_vpath.clone(), new\_ino);
+
+if let Some(h) \= self.handles.get\_mut(\&fh) {
+
+h.ino \= new\_ino;
+
+h.vpath \= q\_vpath.clone();
+
+}
+
+self.sync\_btree\_and\_superblocks(None)?;
+
+println\!(
+
+"\[V2 QUARANTINED\] {} \-\> {} \| Policy='{}' \| D={:.4} (max={:.3}) \| {}",
+
+vpath, q\_vpath, policy.policy\_name, outcome.drift\_d, policy.drift\_gate\_max, outcome.diagnostic
+
+);
+
+}
+
+Ok(())
+
+}
+
+}
+
+impl Filesystem for CucfsV2Daemon {
+
+fn lookup(\&mut self, *req: \&Request\<'*\>, parent: u64, name: \&OsStr, reply: ReplyEntry) {
+
+let name\_str \= match name.to\_str() {
+
+Some(s) \=\> s,
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+if parent \== ROOT\_INO && name\_str \== "quarantine" {
+
+reply.entry(\&TTL, \&self.dir\_attr(QUARANTINE\_INO, 0o755, 0), 0);
+
+return;
+
+}
+
+let parent\_vpath \= match self.ino\_to\_vpath.get(\&parent) {
+
+Some(p) \=\> p,
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let child\_vpath \= if parent\_vpath \== "/" {
+
+format\!("/{}", name\_str)
+
+} else {
+
+format\!("{}/{}", parent\_vpath, name\_str)
+
+};
+
+if let Some(\&ino) \= self.vpath\_to\_ino.get(\&child\_vpath) {
+
+if let Some(rec) \= self.lookup\_record\_by\_ino(ino) {
+
+reply.entry(\&TTL, \&self.rec\_to\_attr(ino, rec), 0);
+
+return;
+
+}
+
+}
+
+reply.error(libc::ENOENT);
+
+}
+
+fn getattr(\&mut self, *req: \&Request\<'*\>, ino: u64, fh: Option, reply: ReplyAttr) {
+
+if ino \== ROOT\_INO \|\| ino \== QUARANTINE\_INO {
+
+reply.attr(\&TTL, \&self.dir\_attr(ino, 0o755, 0));
+
+return;
+
+}
+
+if let Some(h\_id) \= fh {
+
+if let Some(handle) \= self.handles.get(\&h\_id) {
+
+let mut attr \= self.dir\_attr(ino, 0o644, 0);
+
+attr.kind \= FileType::RegularFile;
+
+attr.nlink \= 1;
+
+attr.size \= handle.buffer.len() as u64;
+
+reply.attr(\&TTL, \&attr);
+
+return;
+
+}
+
+}
+
+if let Some(rec) \= self.lookup\_record\_by\_ino(ino) {
+
+reply.attr(\&TTL, \&self.rec\_to\_attr(ino, rec));
+
+return;
+
+}
+
+// Check newly created dirty handle not yet flushed
+
+if let Some(handle) \= self.handles.values().find(\|h\| h.ino \== ino) {
+
+let mut attr \= self.dir\_attr(ino, 0o644, 0);
+
+attr.kind \= FileType::RegularFile;
+
+attr.nlink \= 1;
+
+attr.size \= handle.buffer.len() as u64;
+
+reply.attr(\&TTL, \&attr);
+
+return;
+
+}
+
+reply.error(libc::ENOENT);
+
+}
+
+fn mkdir(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+parent: u64,
+
+name: \&OsStr,
+
+\_mode: u32,
+
+\_umask: u32,
+
+reply: ReplyEntry,
+
+) {
+
+let name\_str \= match name.to\_str() {
+
+Some(s) \=\> s,
+
+None \=\> {
+
+reply.error(libc::EINVAL);
+
+return;
+
+}
+
+};
+
+if parent \== QUARANTINE\_INO {
+
+reply.error(libc::EACCES);
+
+return;
+
+}
+
+let parent\_vpath \= match self.ino\_to\_vpath.get(\&parent) {
+
+Some(p) \=\> p.clone(),
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let child\_vpath \= if parent\_vpath \== "/" {
+
+format\!("/{}", name\_str)
+
+} else {
+
+format\!("{}/{}", parent\_vpath, name\_str)
+
+};
+
+if self.vpath\_to\_ino.contains\_key(\&child\_vpath) {
+
+reply.error(libc::EEXIST);
+
+return;
+
+}
+
+let uri \= child\_vpath.trim\_start\_matches('/').to\_string();
+
+if uri.len() \> 55 {
+
+reply.error(libc::ENAMETOOLONG);
+
+return;
+
+}
+
+let now\_ns \= SystemTime::now()
+
+.duration\_since(UNIX\_EPOCH)
+
+.unwrap\_or\_default()
+
+.as\_nanos() as u64;
+
+let mut uri\_buf \= \[0u8; 56\];
+
+uri\_buf\[..uri.len()\].copy\_from\_slice(uri.as\_bytes());
+
+let runes \= \[1i8; 32\];
+
+self.max\_stalk\_id \+= 1;
+
+let mut dir\_rec \= StalkRecordV2 {
+
+stalk\_id: self.max\_stalk\_id,
+
+parent\_stalk\_id: 0,
+
+created\_ns: now\_ns,
+
+modified\_ns: now\_ns,
+
+byte\_length: 0,
+
+primary\_extent: ExtentRun {
+
+logical\_offset: 0,
+
+physical\_block: 0,
+
+block\_count: 0,
+
+flags: 0,
+
+codec: CODEC\_NONE,
+
+},
+
+overflow\_extent\_blk: 0,
+
+stalk\_flags: STALK\_ACTIVE \| STALK\_DIRECTORY,
+
+aperture\_state: 10000,
+
+score\_o: 1.0,
+
+score\_e: 1.0,
+
+score\_h: 1.0,
+
+score\_x: 1.0,
+
+score\_c: 1.0,
+
+drift\_d: 0.0,
+
+lsh\_band\_sig: StalkRecordV2::compute\_lsh\_sig(\&runes),
+
+rune\_stalk\_32: runes,
+
+payload\_blake3: \*blake3::hash(b"").as\_bytes(),
+
+name\_or\_uri: uri\_buf,
+
+record\_blake3: \[0u8; 32\],
+
+};
+
+dir\_rec.record\_blake3 \= dir\_rec.compute\_mac();
+
+let ino \= INODE\_OFFSET \+ dir\_rec.stalk\_id;
+
+self.active\_by\_uri.insert(uri, dir\_rec);
+
+self.ino\_to\_vpath.insert(ino, child\_vpath.clone());
+
+self.vpath\_to\_ino.insert(child\_vpath, ino);
+
+if let Err(err) \= self.sync\_btree\_and\_superblocks(None) {
+
+reply.error(err);
+
+return;
+
+}
+
+reply.entry(\&TTL, \&self.rec\_to\_attr(ino, \&dir\_rec), 0);
+
+}
+
+fn rmdir(\&mut self, *req: \&Request\<'*\>, parent: u64, name: \&OsStr, reply: ReplyEmpty) {
+
+let name\_str \= match name.to\_str() {
+
+Some(s) \=\> s,
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let parent\_vpath \= match self.ino\_to\_vpath.get(\&parent) {
+
+Some(p) \=\> p.clone(),
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let child\_vpath \= if parent\_vpath \== "/" {
+
+format\!("/{}", name\_str)
+
+} else {
+
+format\!("{}/{}", parent\_vpath, name\_str)
+
+};
+
+let ino \= match self.vpath\_to\_ino.get(\&child\_vpath).copied() {
+
+Some(i) \=\> i,
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+if let Some(rec) \= self.lookup\_record\_by\_ino(ino) {
+
+if (rec.stalk\_flags & STALK\_DIRECTORY) \== 0 {
+
+reply.error(libc::ENOTDIR);
+
+return;
+
+}
+
+if (rec.stalk\_flags & STALK\_INVARIANT\_LOCKED) \!= 0 {
+
+reply.error(libc::EPERM);
+
+return;
+
+}
+
+}
+
+let prefix \= format\!("{}/", child\_vpath);
+
+if self.vpath\_to\_ino.keys().any(\|k\| k.starts\_with(\&prefix)) {
+
+reply.error(libc::ENOTEMPTY);
+
+return;
+
+}
+
+self.vpath\_to\_ino.remove(\&child\_vpath);
+
+self.ino\_to\_vpath.remove(\&ino);
+
+self.active\_by\_uri.remove(child\_vpath.trim\_start\_matches('/'));
+
+match self.sync\_btree\_and\_superblocks(None) {
+
+Ok(()) \=\> reply.ok(),
+
+Err(e) \=\> reply.error(e),
+
+}
+
+}
+
+fn readdir(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+ino: u64,
+
+\_fh: u64,
+
+offset: i64,
+
+mut reply: ReplyDirectory,
+
+) {
+
+let dir\_vpath \= match self.ino\_to\_vpath.get(\&ino) {
+
+Some(p) \=\> p.clone(),
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let mut entries: Vec\<(u64, FileType, String)\> \= vec\!\[
+
+(ino, FileType::Directory, ".".to\_string()),
+
+(ROOT\_INO, FileType::Directory, "..".to\_string()),
+
+\];
+
+if ino \== ROOT\_INO {
+
+entries.push((QUARANTINE\_INO, FileType::Directory, "quarantine".to\_string()));
+
+}
+
+for (vp, \&child\_ino) in \&self.vpath\_to\_ino {
+
+if vp \== \&dir\_vpath \|\| vp \== "/quarantine" {
+
+continue;
+
+}
+
+let parent\_of\_vp \= match vp.rsplit\_once('/') {
+
+Some(("", \_)) \=\> "/",
+
+Some((p, \_)) \=\> p,
+
+None \=\> "/",
+
+};
+
+if parent\_of\_vp \== dir\_vpath {
+
+let base \= vp.rsplit('/').next().unwrap\_or(vp).to\_string();
+
+let kind \= match self.lookup\_record\_by\_ino(child\_ino) {
+
+Some(r) if (r.stalk\_flags & STALK\_DIRECTORY) \!= 0 \=\> FileType::Directory,
+
+\_ \=\> FileType::RegularFile,
+
+};
+
+entries.push((child\_ino, kind, base));
+
+}
+
+}
+
+for (i, (entry\_ino, kind, name)) in entries.into\_iter().enumerate().skip(offset as usize) {
+
+if reply.add(entry\_ino, (i \+ 1\) as i64, kind, name) {
+
+break;
+
+}
+
+}
+
+reply.ok();
+
+}
+
+fn open(\&mut self, *req: \&Request\<'*\>, ino: u64, flags: i32, reply: ReplyOpen) {
+
+let vpath \= match self.ino\_to\_vpath.get(\&ino) {
+
+Some(p) \=\> p.clone(),
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let rec \= match self.lookup\_record\_by\_ino(ino) {
+
+Some(r) \=\> \*r,
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+if (rec.stalk\_flags & STALK\_DIRECTORY) \!= 0 {
+
+reply.error(libc::EISDIR);
+
+return;
+
+}
+
+let write\_intent \= (flags & (libc::O\_WRONLY \| libc::O\_RDWR \| libc::O\_TRUNC \| libc::O\_APPEND)) \!= 0;
+
+if write\_intent && (rec.stalk\_flags & STALK\_INVARIANT\_LOCKED) \!= 0 {
+
+reply.error(libc::EPERM);
+
+return;
+
+}
+
+let payload \= if (flags & libc::O\_TRUNC) \!= 0 {
+
+Vec::new()
+
+} else {
+
+match self.read\_extent\_payload(\&rec) {
+
+Ok(data) \=\> data,
+
+Err(e) \=\> {
+
+reply.error(e);
+
+return;
+
+}
+
+}
+
+};
+
+let fh \= self.next\_fh;
+
+self.next\_fh \+= 1;
+
+self.handles.insert(
+
+fh,
+
+OpenHandle {
+
+ino,
+
+vpath,
+
+buffer: payload,
+
+dirty: (flags & libc::O\_TRUNC) \!= 0,
+
+},
+
+);
+
+reply.opened(fh, 0);
+
+}
+
+fn create(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+parent: u64,
+
+name: \&OsStr,
+
+\_mode: u32,
+
+\_umask: u32,
+
+\_flags: i32,
+
+reply: ReplyCreate,
+
+) {
+
+let name\_str \= match name.to\_str() {
+
+Some(s) \=\> s,
+
+None \=\> {
+
+reply.error(libc::EINVAL);
+
+return;
+
+}
+
+};
+
+if parent \== QUARANTINE\_INO {
+
+reply.error(libc::EACCES);
+
+return;
+
+}
+
+let parent\_vpath \= match self.ino\_to\_vpath.get(\&parent) {
+
+Some(p) \=\> p.clone(),
+
+None \=\> {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+};
+
+let child\_vpath \= if parent\_vpath \== "/" {
+
+format\!("/{}", name\_str)
+
+} else {
+
+format\!("{}/{}", parent\_vpath, name\_str)
+
+};
+
+if let Some(\&existing\_ino) \= self.vpath\_to\_ino.get(\&child\_vpath) {
+
+if let Some(rec) \= self.lookup\_record\_by\_ino(existing\_ino) {
+
+if (rec.stalk\_flags & STALK\_INVARIANT\_LOCKED) \!= 0 {
+
+reply.error(libc::EPERM);
+
+return;
+
+}
+
+}
+
+}
+
+self.max\_stalk\_id \+= 1;
+
+let temp\_ino \= INODE\_OFFSET \+ self.max\_stalk\_id;
+
+let fh \= self.next\_fh;
+
+self.next\_fh \+= 1;
+
+self.ino\_to\_vpath.insert(temp\_ino, child\_vpath.clone());
+
+self.vpath\_to\_ino.insert(child\_vpath.clone(), temp\_ino);
+
+self.handles.insert(
+
+fh,
+
+OpenHandle {
+
+ino: temp\_ino,
+
+vpath: child\_vpath,
+
+buffer: Vec::new(),
+
+dirty: true,
+
+},
+
+);
+
+let mut attr \= self.dir\_attr(temp\_ino, 0o644, 0);
+
+attr.kind \= FileType::RegularFile;
+
+attr.nlink \= 1;
+
+attr.size \= 0;
+
+reply.created(\&TTL, \&attr, 0, fh, 0);
+
+}
+
+fn read(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+ino: u64,
+
+fh: u64,
+
+offset: i64,
+
+size: u32,
+
+\_flags: i32,
+
+\_lock\_owner: Option,
+
+reply: ReplyData,
+
+) {
+
+let start \= offset.max(0) as usize;
+
+let len \= size as usize;
+
+if let Some(handle) \= self.handles.get(\&fh) {
+
+if start \>= handle.buffer.len() {
+
+reply.data(&\[\]);
+
+} else {
+
+let end \= (start \+ len).min(handle.buffer.len());
+
+reply.data(\&handle.buffer\[start..end\]);
+
+}
+
+return;
+
+}
+
+if let Some(rec) \= self.lookup\_record\_by\_ino(ino) {
+
+match self.read\_extent\_payload(rec) {
+
+Ok(data) \=\> {
+
+if start \>= data.len() {
+
+reply.data(&\[\]);
+
+} else {
+
+let end \= (start \+ len).min(data.len());
+
+reply.data(\&data\[start..end\]);
+
+}
+
+}
+
+Err(e) \=\> reply.error(e),
+
+}
+
+return;
+
+}
+
+reply.error(libc::ENOENT);
+
+}
+
+fn write(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+\_ino: u64,
+
+fh: u64,
+
+offset: i64,
+
+data: &\[u8\],
+
+\_write\_flags: u32,
+
+\_flags: i32,
+
+\_lock\_owner: Option,
+
+reply: ReplyWrite,
+
+) {
+
+let handle \= match self.handles.get\_mut(\&fh) {
+
+Some(h) \=\> h,
+
+None \=\> {
+
+reply.error(libc::EBADF);
+
+return;
+
+}
+
+};
+
+let start \= offset.max(0) as usize;
+
+let end \= start \+ data.len();
+
+if end \> handle.buffer.len() {
+
+handle.buffer.resize(end, 0);
+
+}
+
+handle.buffer\[start..end\].copy\_from\_slice(data);
+
+handle.dirty \= true;
+
+reply.written(data.len() as u32);
+
+}
+
+fn flush(\&mut self, *req: \&Request\<'*\>, \_ino: u64, fh: u64, \_lock\_owner: u64, reply: ReplyEmpty) {
+
+match self.commit\_handle\_buffer(fh) {
+
+Ok(()) \=\> reply.ok(),
+
+Err(e) \=\> reply.error(e),
+
+}
+
+}
+
+fn release(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+\_ino: u64,
+
+fh: u64,
+
+\_flags: i32,
+
+\_lock\_owner: Option,
+
+\_flush: bool,
+
+reply: ReplyEmpty,
+
+) {
+
+let res \= self.commit\_handle\_buffer(fh);
+
+self.handles.remove(\&fh);
+
+match res {
+
+Ok(()) \=\> reply.ok(),
+
+Err(e) \=\> reply.error(e),
+
+}
+
+}
+
+fn listxattr(\&mut self, *req: \&Request\<'*\>, ino: u64, size: u32, reply: ReplyXattr) {
+
+if ino \!= ROOT\_INO && ino \!= QUARANTINE\_INO && self.lookup\_record\_by\_ino(ino).is\_none() {
+
+reply.error(libc::ENOENT);
+
+return;
+
+}
+
+let keys: &\[\&str\] \= if ino \== ROOT\_INO \|\| ino \== QUARANTINE\_INO {
+
+&\[
+
+"user.cucfs.epoch",
+
+"user.cucfs.global\_C",
+
+"user.cucfs.drift\_max",
+
+"user.cucfs.rag\_edges",
+
+\]
+
+} else {
+
+&\[
+
+"user.cucfs.stalk\_id",
+
+"user.cucfs.O",
+
+"user.cucfs.E",
+
+"user.cucfs.H",
+
+"user.cucfs.X",
+
+"user.cucfs.C",
+
+"user.cucfs.drift\_D",
+
+"user.cucfs.codec",
+
+"user.cucfs.lsh\_sig",
+
+\]
+
+};
+
+let mut buf \= Vec::new();
+
+for k in keys {
+
+buf.extend\_from\_slice(k.as\_bytes());
+
+buf.push(0);
+
+}
+
+if size \== 0 {
+
+reply.size(buf.len() as u32);
+
+} else if (size as usize) \< buf.len() {
+
+reply.error(libc::ERANGE);
+
+} else {
+
+reply.data(\&buf);
+
+}
+
+}
+
+fn getxattr(
+
+\&mut self,
+
+*req: \&Request\<'*\>,
+
+ino: u64,
+
+name: \&OsStr,
+
+size: u32,
+
+reply: ReplyXattr,
+
+) {
+
+let attr\_name \= name.to\_str().unwrap\_or("");
+
+let val\_str \= if ino \== ROOT\_INO \|\| ino \== QUARANTINE\_INO {
+
+match attr\_name {
+
+"user.cucfs.epoch" \=\> self.sb.generation\_epoch.to\_string(),
+
+"user.cucfs.global\_C" \=\> format\!("{:.4}", self.sb.global\_coherence),
+
+"user.cucfs.drift\_max" \=\> format\!("{:.3}", self.sb.drift\_gate\_max),
+
+"user.cucfs.rag\_edges" \=\> self.rag\_edges.len().to\_string(),
+
+\_ \=\> {
+
+reply.error(libc::ENODATA);
+
+return;
+
+}
+
+}
+
+} else if let Some(rec) \= self.lookup\_record\_by\_ino(ino) {
+
+match attr\_name {
+
+"user.cucfs.stalk\_id" \=\> rec.stalk\_id.to\_string(),
+
+"user.cucfs.O" \=\> format\!("{:.4}", rec.score\_o),
+
+"user.cucfs.E" \=\> format\!("{:.4}", rec.score\_e),
+
+"user.cucfs.H" \=\> format\!("{:.4}", rec.score\_h),
+
+"user.cucfs.X" \=\> format\!("{:.4}", rec.score\_x),
+
+"user.cucfs.C" \=\> format\!("{:.4}", rec.score\_c),
+
+"user.cucfs.drift\_D" \=\> format\!("{:.4}", rec.drift\_d),
+
+"user.cucfs.codec" \=\> rec.primary\_extent.codec.to\_string(),
+
+"user.cucfs.lsh\_sig" \=\> format\!("0x{:08X}", rec.lsh\_band\_sig),
+
+\_ \=\> {
+
+reply.error(libc::ENODATA);
+
+return;
+
+}
+
+}
+
+} else {
+
+reply.error(libc::ENOENT);
+
+return;
+
+};
+
+let bytes \= val\_str.as\_bytes();
+
+if size \== 0 {
+
+reply.size(bytes.len() as u32);
+
+} else if (size as usize) \< bytes.len() {
+
+reply.error(libc::ERANGE);
+
+} else {
+
+reply.data(bytes);
+
+}
+
+}
+
+}
+
+fn parse\_human\_size(s: \&str) \-\> Result\<u64, String\> {
+
+let trimmed \= s.trim().to\_uppercase();
+
+let (num\_part, mult) \= if let Some(prefix) \= trimmed.strip\_suffix('G') {
+
+(prefix, 1024\_u64.pow(3))
+
+} else if let Some(prefix) \= trimmed.strip\_suffix('M') {
+
+(prefix, 1024\_u64.pow(2))
+
+} else if let Some(prefix) \= trimmed.strip\_suffix('K') {
+
+(prefix, 1024\_u64)
+
+} else {
+
+(trimmed.as\_str(), 1\_u64)
+
+};
+
+num\_part
+
+.parse::()
+
+.map(\|n\| n \* mult)
+
+.map\_err(\|e\| format\!("Invalid size '{}': {}", s, e))
+
+}
+
+fn main() {
+
+let args: Vec \= env::args().collect();
+
+if args.len() \< 2 {
+
+eprintln\!("Usage:");
+
+eprintln\!(" {} mkfs \<target.img\|/dev/sdX1\> \[size e.g. 64M\] \[label\]", args\[0\]);
+
+eprintln\!(" {} ingest \<target.img\> \<file\_or\_dir\> \[-r\] \[--lock\] \[uri\_prefix\]", args\[0\]);
+
+eprintln\!(" {} extract \<target.img\> \<out\_dir\> \[--include-quarantine\] \[-v\] \[prefix\]", args\[0\]);
+
+eprintln\!(" {} fsck \<target.img\|/dev/sdX1\> \[--repair\] \[-v\]", args\[0\]);
+
+eprintln\!(" {} mount \<target.img\|/dev/sdX1\> ", args\[0\]);
+
+std::process::exit(1);
+
+}
+
+match args\[1\].as\_str() {
+
+"mkfs" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let size\_bytes \= args.get(3).map(\|s\| parse\_human\_size(s).expect("Invalid size"));
+
+let label \= args.get(4).map(\|s\| s.as\_str()).unwrap\_or("GARDEN\_V2");
+
+let opts \= MkfsOptions {
+
+target,
+
+size\_bytes,
+
+label,
+
+drift\_gate\_max: 0.150,
+
+aperture\_c\_open: 0.850,
+
+aperture\_c\_hold: 0.700,
+
+k\_compat: 1.000,
+
+lambda\_cost: 0.100,
+
+};
+
+format\_volume(\&opts).expect("mkfs\_v2 failed");
+
+}
+
+"ingest" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let source \= Path::new(\&args\[3\]);
+
+let recursive \= args.iter().any(\|a\| a \== "-r" \|\| a \== "--recursive");
+
+let lock \= args.iter().any(\|a\| a \== "--lock");
+
+let uri\_prefix \= args
+
+.iter()
+
+.skip(4)
+
+.find(\|a\| \!a.starts\_with('-'))
+
+.map(\|s\| s.as\_str());
+
+let opts \= IngestOptions {
+
+target,
+
+source,
+
+uri\_prefix,
+
+recursive,
+
+lock,
+
+min\_rho: 0.75,
+
+};
+
+ingest\_into\_volume(\&opts).expect("ingest\_v2 failed");
+
+}
+
+"extract" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let out\_dir \= Path::new(\&args\[3\]);
+
+let include\_quarantine \= args.iter().any(\|a\| a \== "--include-quarantine");
+
+let verbose \= args.iter().any(\|a\| a \== "-v" \|\| a \== "--verbose");
+
+let prefix \= args
+
+.iter()
+
+.skip(4)
+
+.find(\|a\| \!a.starts\_with('-'))
+
+.map(\|s\| s.as\_str());
+
+let opts \= ExtractOptions {
+
+target,
+
+out\_dir,
+
+prefix,
+
+include\_quarantine,
+
+verbose,
+
+};
+
+std::process::exit(if extract\_from\_volume(\&opts).unwrap\_or(false) { 0 } else { 1 });
+
+}
+
+"fsck" \=\> {
+
+let target \= Path::new(\&args\[2\]);
+
+let repair \= args.iter().any(\|a\| a \== "--repair");
+
+let verbose \= args.iter().any(\|a\| a \== "-v" \|\| a \== "--verbose");
+
+let opts \= FsckOptions {
+
+target,
+
+repair,
+
+verbose,
+
+};
+
+std::process::exit(if verify\_volume(\&opts).unwrap\_or(false) { 0 } else { 1 });
+
+}
+
+"mount" \=\> {
+
+let image\_path \= Path::new(\&args\[2\]);
+
+let mountpoint \= Path::new(\&args\[3\]);
+
+let daemon \= CucfsV2Daemon::open\_volume(image\_path).expect("Open failed");
+
+let options \= vec\!\[
+
+MountOption::FSName("cucfs-v2".to\_string()),
+
+MountOption::DefaultPermissions,
+
+\];
+
+fuser::mount2(daemon, mountpoint, \&options).expect("Mount failed");
+
+}
+
+other \=\> {
+
+eprintln\!("Unknown subcommand '{}'", other);
+
+std::process::exit(1);
+
+}
+
+}
+
+}
+
+````
+
+---
+
+### 2. Quick-Reference Cheat Sheet (`COMMANDS.md`)
+
+Save this straight to your Google Drive or GitHub repo alongside `README.md`:
+
+```markdown
+# CUCFS Command Cheat Sheet (v1 Python & v2.1 Rust)
+
+## Part 1: CUCFS v1 (Python CLI, FUSE & Hoshi Knowledge Bridge)
+
+### 1. Run the Automated v1 Self-Test Suite
+```bash
+chmod +x cucfs_tools.py mount_cucfs.py cucfs_hoshi_bridge.py test_cucfs_suite.py
+./test_cucfs_suite.py
+````
+
+2\. Format, Ingest, Verify & Extract Offline (No FUSE Required)
+
+bash
+
+```
+# Format a 64 MiB archive container
+./cucfs_tools.py mkfs garden_archive.img --size 64M --label GARDEN_ARCHIVE
+
+# Pack a single file with custom (O, E, H, X) weights and Invariant Lock
+./cucfs_tools.py ingest garden_archive.img ./seed.json --uri "almanac/seed.json" --O 1.0 --E 0.99 --H 1.0 --X 1.0 --lock
+
+# Recursively pack an entire folder tree
+./cucfs_tools.py ingest garden_archive.img ~/Lumen/data -r --uri "lumen_data"
+
+# Audit Superblocks, Merkle Root, Stalks, and 64-byte RAG edges (add --repair to fix SB_0/SB_1 or prune orphans)
+./cucfs_tools.py fsck garden_archive.img -v
+./cucfs_tools.py fsck garden_archive.img --repair
+
+# Restore coherent files back to a standard folder with SHA-256 verification
+./cucfs_tools.py extract garden_archive.img ./restored_v1 -v
+```
+
+Use code with caution.
+
+3\. Export Topology Maps & Sync with Hoshi
+
+bash
+
+```
+# Export JSON manifold and Graphviz .dot map
+./cucfs_tools.py graph garden_archive.img --format json -o ~/Lumen/data/cucfs_manifold.json
+./cucfs_tools.py graph garden_archive.img --format dot -o garden_topology.dot
+dot -Tsvg garden_topology.dot -o ~/Lumen/data/cucfs_topology.svg
+
+# Sync manifold into Hoshi's almanac.json & forming_seeds.json with D(t) <= 0.150 & Sheaf Gluing audit
+./cucfs_hoshi_bridge.py --manifold ~/Lumen/data/cucfs_manifold.json --almanac ~/Lumen/data/almanac.json --forming ~/Lumen/data/forming_seeds.json
+
+# Audit & promote repaired seeds out of forming_seeds.json back into a live mount
+./cucfs_hoshi_bridge.py --heal --mount ~/garden_mount --dry-run
+```
+
+Use code with caution.
+
+4\. Mount Live with FUSE & Query xattr
+
+bash
+
+```
+mkdir -p ~/garden_mount
+./mount_cucfs.py garden_archive.img ~/garden_mount -f
+
+# In a second terminal:
+getfattr -d -m "user.cucfs.*" ~/garden_mount/genesis.cuc
+setfattr -n user.cucfs.invariant_lock -v 1 ~/garden_mount/almanac/seed.json
+ls -la ~/garden_mount/resonance
+fusermount -u ~/garden_mount
+```
+
+Use code with caution.  
+---
+
+Part 2: CUCFS v2.1 (Native Rust Engine with Dynamic B+ Trees, Domain Policies & LZ4/Zstd)
+
+1\. Build & Run All Integration Tests on Ubuntu
+
+bash
+
+```
+sudo apt update && sudo apt install -y cargo rustc libfuse3-dev pkg-config attr
+cd cucfs-v2
+cargo test --release -- --nocapture
+```
+
+Use code with caution.
+
+2\. Format, Compress-Ingest, Audit & Extract
+
+bash
+
+```
+# Format a 256 MiB CUCFS v2.1 volume
+./target/release/cucfs-v2 mkfs garden_v2.img 256M GARDEN_V2
+
+# Recursively pack mixed folders (auto-applies .cucfs_policy.json, Zstd for JSON, LZ4 for .pak/.dds)
+./target/release/cucfs-v2 ingest garden_v2.img ./my_folder -r --lock vault
+
+# Run recursive CUCB B+ tree Merkle & BLAKE3 slab decompression audit
+./target/release/cucfs-v2 fsck garden_v2.img -v
+./target/release/cucfs-v2 fsck garden_v2.img --repair
+
+# Decompress and restore verified files (add --include-quarantine to inspect quarantined files)
+./target/release/cucfs-v2 extract garden_v2.img ./restored_v2 -v
+```
+
+Use code with caution.
+
+3\. Mount Live CUCFS v2.1 Volume & Query xattr
+
+bash
+
+```
+mkdir -p ~/garden_v2_mount
+./target/release/cucfs-v2 mount garden_v2.img ~/garden_v2_mount
+
+# In a second terminal:
+getfattr -d -m "user.cucfs.*" ~/garden_v2_mount
+getfattr -d -m "user.cucfs.*" ~/garden_v2_mount/genesis.cuc
+fusermount3 -u ~/garden_v2_mount
+```
+
