@@ -63,7 +63,7 @@ Expose `format_volume`, `verify_volume`, and `extract_from_volume`, respectively
 
 The first extraction pass left some transcript-escaped underscores in identifiers such as `BLOCK\_SIZE`. The candidate Rust files in this branch have since been normalized by removing a backslash before punctuation, including underscores. Remaining backslashes found in the source are legitimate Rust string/byte escapes (for example, hexadecimal byte escapes, newline escapes, and NUL escapes).
 
-A static scan found no Markdown code fences, transcript phrases, escaped identifiers, TODO/FIXME markers, or `unimplemented!` markers in the eight candidate Rust files. One ellipsis token exists in `main`; it requires manual inspection before compilation. This scan is not a parser and cannot establish Rust syntax correctness.
+A static scan found no Markdown code fences, transcript phrases, escaped identifiers, TODO/FIXME markers, or `unimplemented!` markers in the eight candidate Rust files. The only ellipsis token found in `main` is the conventional CLI usage placeholder (`...`), not an apparent source omission. This scan is not a parser and cannot establish Rust syntax correctness.
 
 ## 5. Compatibility and build blockers
 
