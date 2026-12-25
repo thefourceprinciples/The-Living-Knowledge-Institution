@@ -245,6 +245,11 @@ fn audit_stalk(
         report.errors.push(format!("Active stalk {} ({uri}) violates drift or persistence gate", record.stalk_id));
     }
 
+    if record.overflow_extent_blk != 0 {
+        report.errors.push(format!("Stalk {} ({uri}) references an unsupported overflow extent", record.stalk_id));
+        return;
+    }
+
     if (record.stalk_flags & STALK_DIRECTORY) != 0 {
         if record.byte_length != 0
             || record.primary_extent.physical_block != 0
@@ -378,6 +383,10 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
             sb.quarantined_count, report.quarantined_records
         ));
     }
+    let alert_set = (sb.state_flags & FLAG_QUARANTINE_ALERT) != 0;
+    if alert_set != (report.quarantined_records > 0) {
+        report.warnings.push("Superblock quarantine-alert flag disagrees with quarantine-tree contents".into());
+    }
 
     let mut seen_pairs = HashSet::new();
     for edge in &edges {
@@ -418,7 +427,10 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
 }
 
 pub fn verify_volume(opts: &FsckOptions<'_>) -> io::Result<bool> {
-    let metadata = std::fs::metadata(opts.target)?;
+    let metadata = std::fs::symlink_metadata(opts.target)?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "fsck target must be a regular non-symlink file"));
+    }
     if metadata.len() < (BLOCK_SIZE * 16) as u64 || metadata.len() % BLOCK_SIZE as u64 != 0 {
         eprintln!("[FAIL] Image size is not a valid CUCFS block geometry");
         return Ok(false);
