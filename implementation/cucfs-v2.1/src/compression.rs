@@ -173,12 +173,19 @@ pub fn blocks_for_slab(compressed_len: usize) -> u32 {
 mod tests {
     use super::*;
 
+    fn padded_extent(bytes: &[u8]) -> Vec<u8> {
+        let mut padded = bytes.to_vec();
+        padded.resize(blocks_for_slab(bytes.len()) as usize * BLOCK_SIZE, 0);
+        padded
+    }
+
     #[test]
     fn lz4_round_trip_checks_exact_length() {
         let raw = vec![b'A'; 32 * 1024];
         let encoded = compress_slab(&raw, CompressionProfile::GamingLz4).unwrap();
         assert_eq!(encoded.codec, CODEC_LZ4);
-        assert_eq!(decompress_slab(&encoded.data, encoded.codec, raw.len()).unwrap(), raw);
+        let stored = padded_extent(&encoded.data);
+        assert_eq!(decompress_slab(&stored, encoded.codec, raw.len()).unwrap(), raw);
     }
 
     #[test]
@@ -186,7 +193,8 @@ mod tests {
         let raw = vec![b'B'; 32 * 1024];
         let encoded = compress_slab(&raw, CompressionProfile::ArchiveZstd { level: 3 }).unwrap();
         assert_eq!(encoded.codec, CODEC_ZSTD);
-        assert_eq!(decompress_slab(&encoded.data, encoded.codec, raw.len()).unwrap(), raw);
+        let stored = padded_extent(&encoded.data);
+        assert_eq!(decompress_slab(&stored, encoded.codec, raw.len()).unwrap(), raw);
     }
 
     #[test]
@@ -194,12 +202,29 @@ mod tests {
         let raw = b"plain bytes";
         let encoded = compress_slab(raw, CompressionProfile::Disabled).unwrap();
         assert_eq!(encoded.codec, CODEC_NONE);
-        assert_eq!(decompress_slab(&encoded.data, encoded.codec, raw.len()).unwrap(), raw);
+        let stored = padded_extent(&encoded.data);
+        assert_eq!(decompress_slab(&stored, encoded.codec, raw.len()).unwrap(), raw);
     }
 
     #[test]
     fn uncompressed_length_mismatch_is_rejected() {
         assert!(decompress_slab(b"short", CODEC_NONE, 8).is_err());
+    }
+
+    #[test]
+    fn nonzero_extent_padding_is_rejected() {
+        let mut stored = padded_extent(b"small payload");
+        *stored.last_mut().unwrap() = 1;
+        assert!(decompress_slab(&stored, CODEC_NONE, b"small payload".len()).is_err());
+    }
+
+    #[test]
+    fn compressed_frame_rejects_nonzero_padding() {
+        let raw = vec![b'Z'; 32 * 1024];
+        let encoded = compress_slab(&raw, CompressionProfile::GamingLz4).unwrap();
+        let mut stored = padded_extent(&encoded.data);
+        *stored.last_mut().unwrap() = 1;
+        assert!(decompress_slab(&stored, encoded.codec, raw.len()).is_err());
     }
 
     #[test]
