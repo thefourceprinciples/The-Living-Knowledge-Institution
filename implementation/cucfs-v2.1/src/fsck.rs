@@ -697,4 +697,65 @@ mod tests {
         std::fs::remove_file(target).unwrap();
     }
 
+
+    #[test]
+    fn record_metadata_corruption_fails_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut damaged = std::fs::read(&target).unwrap();
+
+        // Genesis active-tree leaf: header (64 bytes), then the first 256-byte record.
+        let page_start = 2 * BLOCK_SIZE;
+        let record_start = page_start + 64;
+        // score_o is at byte 76 in StalkRecordV2. Re-sign the record so the
+        // semantic finite-number checks, not merely its record digest, reject it.
+        damaged[record_start + 76..record_start + 80]
+            .copy_from_slice(&f32::NAN.to_ne_bytes());
+        let record_digest = blake3::hash(&damaged[record_start..record_start + 224]);
+        damaged[record_start + 224..record_start + 256]
+            .copy_from_slice(record_digest.as_bytes());
+
+        // Re-sign the B+ tree page and both superblocks so the test isolates
+        // record-level validation beneath valid outer integrity checks.
+        let page_digest = blake3::hash(&damaged[page_start..page_start + 0xFE0]);
+        damaged[page_start + 0xFE0..page_start + BLOCK_SIZE]
+            .copy_from_slice(page_digest.as_bytes());
+
+        let mut primary: SuperblockV2 =
+            bytemuck::pod_read_unaligned(&damaged[BLOCK_SIZE..2 * BLOCK_SIZE]);
+        primary.merkle_root_blake3 = *page_digest.as_bytes();
+        primary.superblock_blake3 = primary.compute_mac();
+        damaged[BLOCK_SIZE..2 * BLOCK_SIZE]
+            .copy_from_slice(bytemuck::bytes_of(&primary));
+        let backup_start = damaged.len() - BLOCK_SIZE;
+        damaged[backup_start..]
+            .copy_from_slice(bytemuck::bytes_of(&primary));
+        std::fs::write(&target, &damaged).unwrap();
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+        assert_eq!(after, before, "read-only fsck must not modify a volume with invalid record metadata");
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn payload_digest_mismatch_fails_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut file = OpenOptions::new().read(true).write(true).open(&target).unwrap();
+        file.seek(SeekFrom::Start(5 * BLOCK_SIZE as u64)).unwrap();
+        file.write_all(b"X").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+        assert_eq!(after, before, "read-only fsck must not modify a volume with a payload digest mismatch");
+        std::fs::remove_file(target).unwrap();
+    }
+
 }
