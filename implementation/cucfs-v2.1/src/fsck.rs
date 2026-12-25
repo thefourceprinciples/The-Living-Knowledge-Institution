@@ -11,7 +11,7 @@ use memmap2::{Mmap, MmapMut};
 use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
 use crate::compression::decompress_slab;
 use crate::layout::{
-    RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR,
+    StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR,
     EDGE_HARMONIC_LOCK, FLAG_QUARANTINE_ALERT, MAGIC_V2, STALK_DIRECTORY,
     STALK_QUARANTINED,
 };
@@ -40,10 +40,6 @@ struct SuperblockChoice {
     repair_primary: bool,
     repair_backup: bool,
     warnings: Vec<String>,
-}
-
-fn invalid_data(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
 fn tree_page_block(block: u64, total_blocks: u64) -> bool {
