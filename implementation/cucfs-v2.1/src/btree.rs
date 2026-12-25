@@ -822,4 +822,52 @@ mod tests {
         let image = empty_image(16);
         assert!(read_all_stalks_from_btree(&image, 6, 15).is_err());
     }
+
+    #[test]
+    fn multiple_stalk_leaves_round_trip_with_checked_leaf_links() {
+        let mut image = empty_image(64);
+        let mut allocator = DynamicBlockAllocator::new(64, 6);
+        let source: Vec<_> = (1..=17).map(record).collect();
+        let (root, _) = write_stalk_btree(&mut image, &mut allocator, 9, &source).unwrap();
+        let (records, visited, _) = read_all_stalks_from_btree(&image, root, 64).unwrap();
+        assert_eq!(records.len(), 17);
+        assert_eq!(visited.len(), 3);
+    }
+
+    #[test]
+    fn duplicate_child_page_reference_is_rejected() {
+        let mut image = empty_image(32);
+        let (leaf, leaf_mac) = pack_stalk_leaf_page(7, 10, 0, 0, &[record(1)]).unwrap();
+        image[7 * BLOCK_SIZE..8 * BLOCK_SIZE].copy_from_slice(&leaf);
+
+        let mut short_mac = [0u8; 16];
+        short_mac.copy_from_slice(&leaf_mac[..16]);
+        let entries = [
+            InternalRoutingEntry { key_min: 1, child_block: 7, child_blake3_128: short_mac },
+            InternalRoutingEntry { key_min: 2, child_block: 7, child_blake3_128: short_mac },
+        ];
+        let (root_page, _) = pack_internal_node_page(6, 10, &entries).unwrap();
+        image[6 * BLOCK_SIZE..7 * BLOCK_SIZE].copy_from_slice(&root_page);
+        assert!(read_all_stalks_from_btree(&image, 6, 32).is_err());
+    }
+
+    #[test]
+    fn rag_edges_round_trip_with_record_digest_validation() {
+        let mut edge = RagEdgeV2::zeroed();
+        edge.edge_id = 1;
+        edge.src_stalk_id = 10;
+        edge.dst_stalk_id = 20;
+        edge.resonance_weight = 0.5;
+        edge.phase_delta = 0.5;
+        let digest = blake3::hash(&bytemuck::bytes_of(&edge)[..0x30]);
+        edge.edge_blake3_128.copy_from_slice(&digest.as_bytes()[..16]);
+
+        let mut image = empty_image(32);
+        let mut allocator = DynamicBlockAllocator::new(32, 6);
+        let (root, _) = write_rag_btree(&mut image, &mut allocator, 11, &[edge]).unwrap();
+        let (edges, visited) = read_all_rag_edges_from_btree(&image, root, 32).unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].edge_id, 1);
+        assert_eq!(visited, vec![root]);
+    }
 }
