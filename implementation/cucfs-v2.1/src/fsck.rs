@@ -638,4 +638,63 @@ mod tests {
         std::fs::remove_file(target).unwrap();
     }
 
+
+    #[test]
+    fn corruption_in_each_btree_root_fails_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let original = std::fs::read(&target).unwrap();
+        let superblock = selected_superblock(&original).unwrap();
+        let roots = [
+            superblock.active_ledger_root,
+            superblock.quarantine_root,
+            superblock.rag_index_root,
+        ];
+
+        for root in roots {
+            let mut damaged = original.clone();
+            let offset = usize::try_from(root).unwrap() * BLOCK_SIZE + 100;
+            damaged[offset] ^= 0xFF;
+            std::fs::write(&target, &damaged).unwrap();
+
+            let before = std::fs::read(&target).unwrap();
+            let opts = FsckOptions { target: &target, repair: false, verbose: false };
+            assert!(
+                !verify_volume(&opts).unwrap(),
+                "fsck must reject corruption in B+ tree root block {root}"
+            );
+            let after = std::fs::read(&target).unwrap();
+            assert_eq!(
+                after, before,
+                "read-only fsck must not modify a volume with a corrupt B+ tree root"
+            );
+        }
+
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn repair_mode_does_not_rewrite_a_volume_with_btree_corruption() {
+        let target = temp_target();
+        make_volume(&target);
+        let original = std::fs::read(&target).unwrap();
+        let superblock = selected_superblock(&original).unwrap();
+        let root = superblock.active_ledger_root;
+        let mut damaged = original;
+        let offset = usize::try_from(root).unwrap() * BLOCK_SIZE + 100;
+        damaged[offset] ^= 0xFF;
+        std::fs::write(&target, &damaged).unwrap();
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: true, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+
+        assert_eq!(
+            after, before,
+            "repair mode must not rewrite tree pages or payloads when only superblock repair is supported"
+        );
+        std::fs::remove_file(target).unwrap();
+    }
+
 }
