@@ -140,3 +140,13 @@ The implementation follows the recovered ingest call shape and intended candidat
 - The source has not completed its parser-only GitHub Actions check at the time of this audit update. A successful parser check would still not be a Cargo type-check or runtime validation.
 
 **Disposition:** review candidate only. Do not wire into the recovered `main.rs`, merge as production code, or use on irreplaceable data until the policy/B+ tree integration blockers and full test gates are resolved.
+
+## 11. Clean v2.1 policy integration module
+
+A newly authored policy implementation was added at `implementation/cucfs-v2.1/src/policy.rs`. The historical `recovery/cucfs/candidates/policy-v2.1.rs.candidate` remains untouched.
+
+The new module preserves the ingest-facing `DomainPolicy` fields and `evaluate_with_policy` function. It removes shell execution entirely, parses JSON with `serde_json`, checks configured required keys as actual top-level JSON object members, performs quoted-field and consistent-column checks for CSV, checks known container signatures, and limits source-code evaluation to delimiter/string/comment balance. Its diagnostics explicitly avoid claiming JSON Schema validation, language parsing, media decoding, or semantic truth.
+
+A focused test harness was added at `implementation/cucfs-v2.1/policy-check/`. Its dependencies are for the isolated policy harness only; there is still no canonical complete CUCFS Cargo manifest. A new workflow obtains source through the GitHub tarball API rather than Git checkout because the repository's SHA-256 Git object format caused the standard checkout action to fail with a client SHA-1/server SHA-256 mismatch.
+
+**Current status:** code and tests authored; latest workflow result must be inspected before claiming parser or unit-test success. The ingest and policy modules are not yet compiled together with the other recovered candidates.
