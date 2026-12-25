@@ -1,9 +1,9 @@
-name: CUCFS v2.1 ingest source parse check
+name: CUCFS v2.1 policy and ingest checks
 
 on:
   push:
     branches:
-      - cucfs/recover-v2-1-modules
+      - cucfs/v2-1-policy-module
   pull_request:
     branches:
       - main
@@ -13,14 +13,31 @@ permissions:
   contents: read
 
 jobs:
-  rust-source-parse:
+  rust-policy-check:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out implementation branch
-        uses: actions/checkout@v4
-        with:
-          ref: cucfs/recover-v2-1-modules
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Parse newly authored ingest source
-        run: rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/ingest.rs > /dev/null
+
+      - name: Download source archive without Git checkout
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/cucfs-source"
+          curl --fail --location --silent --show-error \
+            "https://api.github.com/repos/${REPOSITORY}/tarball/${REVISION}" \
+            --output "$RUNNER_TEMP/cucfs-source.tar.gz"
+          tar -xzf "$RUNNER_TEMP/cucfs-source.tar.gz" \
+            --strip-components=1 -C "$RUNNER_TEMP/cucfs-source"
+
+      - name: Parse ingest and policy Rust source
+        run: |
+          cd "$RUNNER_TEMP/cucfs-source"
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/ingest.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
+
+      - name: Run isolated policy evaluator tests
+        run: |
+          cd "$RUNNER_TEMP/cucfs-source"
+          cargo test --manifest-path implementation/cucfs-v2.1/policy-check/Cargo.toml
