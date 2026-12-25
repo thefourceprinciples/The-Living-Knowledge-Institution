@@ -174,3 +174,9 @@ The steward authorized a new implementation after the final historical recovery 
 A parser-only GitHub Actions workflow has been added. The initial run attempted to check out an earlier branch SHA after the branch had advanced and failed during checkout, before Rust installation or source parsing. A new run for the latest branch head is pending. No compiler/type-check, Cargo tests, runtime tests, or filesystem safety tests have been completed.
 
 The historical candidate set remains distinct from this implementation. The implementation must not be wired into the executable candidate crate until the policy module is repaired, the B+ tree reader is hardened, and the integration/test gates in the implementation notes pass.
+
+### Clean v2.1 policy integration implementation
+
+A newly authored integration policy module now lives at `implementation/cucfs-v2.1/src/policy.rs`; it is not recovered historical source. The malformed historical policy candidate remains unchanged in the recovery archive. The new module avoids shell execution, uses real JSON parsing, and labels its limited structural checks accurately.
+
+An isolated test harness was added under `implementation/cucfs-v2.1/policy-check/`. The parser/test workflow now downloads a GitHub source archive instead of using Git checkout, addressing the observed SHA-256 object-format incompatibility. No passing CI result is claimed until the latest workflow completes.
