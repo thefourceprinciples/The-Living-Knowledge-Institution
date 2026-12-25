@@ -3,9 +3,11 @@ name: CUCFS v2.1 volume operation checks
 on:
   push:
     branches:
+      - main
       - cucfs/v2-1-policy-module
       - cucfs/v2-1-volume-operations
       - cucfs/v2-1-cli-crate
+      - cucfs/cli-smoke-and-ci
   pull_request:
     branches:
       - main
@@ -46,8 +48,15 @@ jobs:
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/lib.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/main.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/tests/volume_roundtrip.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/tests/cli_smoke.rs > /dev/null
 
-      - name: Build and test complete CUCFS v2.1 crate
+      - name: Build and test complete CUCFS v2.1 crate with locked dependencies
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           cargo test --locked --manifest-path implementation/cucfs-v2.1/Cargo.toml
+
+      - name: Verify optimized release build
+        run: |
+          cd "$RUNNER_TEMP/cucfs-source"
+          cargo build --locked --release --manifest-path implementation/cucfs-v2.1/Cargo.toml
