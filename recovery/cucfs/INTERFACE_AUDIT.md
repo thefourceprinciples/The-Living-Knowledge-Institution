@@ -160,3 +160,11 @@ A new integration implementation was added at `implementation/cucfs-v2.1/src/btr
 The recovered layout candidate has a structural contradiction: `RagEdgeV2` is asserted and consumed as 64 bytes, but its `repr(C)` field ordering produces 72 bytes because the reserved 4-byte field follows an 8-byte-aligned timestamp. The new integration copy reorders the explicit reserved bytes before the timestamp, yielding the 64-byte layout required by the 64-byte B+ tree slot and the 48-byte digest-input boundary. The archived candidate is not changed. This is an integration-format decision that must be reviewed before any production format is frozen.
 
 The isolated harness now compiles `layout.rs`, `btree.rs`, and `policy.rs` together. Latest observed CI: Rust parsing passed and 16 unit tests passed (0 failures). Ingest is syntax-parsed only; the complete module graph is not type-checked. No real volume images, fuzz tests, crash tests, or recovery tests have been run.
+
+## 13. Compression and ingest compile gate
+
+A new integration compression module now lives at `implementation/cucfs-v2.1/src/compression.rs`. It preserves the ingest-facing compression API while adding exact decoded-length checks, strict uncompressed-length matching, bounded 32-bit on-disk lengths, and explicit compression framing validation. The recovered compression candidate remains unchanged.
+
+The isolated harness now compiles five modules together: layout, B+ tree, compression, policy, and ingest. The workflow parser-checks all five Rust source files and runs the unit tests. Latest observed successful CI run: source archive retrieval passed, Rust parsing passed, all five modules compiled together, and **21 tests passed with 0 failures**.
+
+This is the first type-check of the new ingest module against the integration layout/B+ tree/compression/policy APIs. It is still not a full CUCFS crate build: mkfs, fsck, extract, CLI, and FUSE wiring remain outside the harness. No real volume-image ingestion, extraction, fsck, crash-injection, power-loss, or corruption-recovery tests have run.
