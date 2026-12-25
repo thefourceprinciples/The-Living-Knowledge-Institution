@@ -44,3 +44,15 @@ The implementation:
 5. Add fault-injection tests around temporary-file write, sync, rename, and parent-directory sync.
 6. Only promote this source into the executable crate after CI passes; retain this provenance note.
 
+
+## Policy, layout, and B+ tree integration progress
+
+New integration files now accompany the ingest implementation:
+
+- `src/layout.rs`: integration copy of the recovered layout candidate, with one documented correction to `RagEdgeV2` field order. The historical candidate places a 4-byte reserved field after an 8-byte timestamp; under `repr(C)` this introduces alignment padding and makes the record 72 bytes, contradicting the 64-byte size assertion and 64-byte B+ tree slots. The integration copy places the explicit four reserved bytes before the timestamp, yielding a 64-byte record and placing the 16-byte digest at byte offset 48, consistent with the existing digest calculation over bytes 0..48. The historical candidate remains unchanged.
+- `src/btree.rs`: newly authored B+ tree implementation with exact image geometry checks, checked block offsets, unaligned-safe reads, page MAC and header validation, strict item-count and padding checks, generation consistency, ordered keys, child digest verification, cycle/duplicate-page detection, bounded traversal depth, leaf-chain validation, and record/edge validation.
+- `src/policy.rs`: newly authored policy/evaluator implementation described above.
+
+The isolated harness now compiles the integration layout, B+ tree, and policy modules together and runs their unit tests. The latest observed CI run passed Rust parsing for the source files and **16 unit tests (0 failures)**. This does not compile `ingest.rs` against the full module set; it only parses ingest syntax. It is not a full filesystem build or runtime safety test.
+
+Remaining integration gaps: compression and ingest modules are not yet compiled together; the recovered mkfs/fsck/extract modules remain unintegrated; no canonical full-crate manifest or pinned dependency lockfile exists; no image-level or crash-injection tests have run.
