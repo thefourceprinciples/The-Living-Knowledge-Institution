@@ -439,6 +439,23 @@ mod tests {
     }
 
     #[test]
+    fn rejects_nested_symlink_directory() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let root = temp_path("nested-root");
+            let outside = temp_path("nested-outside");
+            std::fs::create_dir(&root).unwrap();
+            std::fs::create_dir(&outside).unwrap();
+            symlink(&outside, root.join("redirect")).unwrap();
+            assert!(ensure_safe_directory(&root, Path::new("redirect/subdir")).is_err());
+            std::fs::remove_file(root.join("redirect")).unwrap();
+            std::fs::remove_dir(root).unwrap();
+            std::fs::remove_dir(outside).unwrap();
+        }
+    }
+
+    #[test]
     fn extracts_genesis_payload_without_overwriting() {
         let volume = temp_path("volume");
         let output = temp_path("output");
