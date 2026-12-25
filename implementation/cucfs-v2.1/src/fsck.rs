@@ -6,7 +6,6 @@ use std::fs::OpenOptions;
 use std::io;
 use std::path::Path;
 
-use bytemuck::Zeroable;
 use memmap2::{Mmap, MmapMut};
 
 use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
@@ -402,7 +401,6 @@ fn audit_extent_overlaps(records: &[&StalkRecordV2], report: &mut Report) {
     }
 }
 
-
 fn active_edge_endpoints<'a>(
     edge: &RagEdgeV2,
     active_records: &HashMap<u64, &'a StalkRecordV2>,
@@ -591,6 +589,7 @@ pub fn verify_volume(opts: &FsckOptions<'_>) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bytemuck::Zeroable;
     use crate::mkfs::{format_volume, MkfsOptions};
     use std::io::{Seek, SeekFrom, Write};
 
@@ -1125,8 +1124,6 @@ mod tests {
         );
         std::fs::remove_file(target).unwrap();
     }
-
-
 
     #[test]
     fn active_rag_edges_require_both_endpoints_in_active_tree() {
