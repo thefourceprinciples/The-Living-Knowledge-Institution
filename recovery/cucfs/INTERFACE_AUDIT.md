@@ -191,4 +191,4 @@ A new complete crate root was added:
 
 The CLI supports mkfs, ingest, fsck, and extract. Mount is explicitly disabled until a complete read-only FUSE implementation exists. The complete crate compiled and passed 36 library unit tests, 3 CLI tests, and 1 end-to-end volume round-trip test in GitHub Actions. The former isolated `policy-check/` harness was removed as redundant.
 
-The crate currently has a dependency manifest but no committed Cargo.lock yet. CI lockfile generation and artifact capture are being added. No FUSE mounting, concurrent-writer, power-loss, or broad fuzz/corruption testing has been performed.
+The crate now includes a generated Cargo.lock. CI uses `cargo test --locked`; dependency updates require an explicit workflow dispatch with `refresh_lockfile=true`, after which the generated lock is committed back to the selected branch. No FUSE mounting, concurrent-writer, power-loss, or broad fuzz/corruption testing has been performed.
