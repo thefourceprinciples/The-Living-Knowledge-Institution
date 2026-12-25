@@ -120,3 +120,23 @@ The two submissions therefore corroborate much of the intended v2.1 ingest desig
 **Final recovery finding:** no complete, internally consistent v2.1 policy-aware `ingest.rs` was recovered from the preserved v2.1 transcript. The existing fragments remain preserved unchanged. The complete v2.0 ingest candidate remains a separate version and is not a substitute.
 
 **Next decision:** either (a) authorize a new v2.1 ingest implementation, explicitly marked as newly authored and based on documented v2.1 interfaces/requirements, or (b) keep v2.1 historical recovery incomplete and defer implementation. No new v2.1 source has been authored in this recovery pass.
+
+## 10. Newly authored v2.1 ingest implementation
+
+After explicit steward authorization, a new implementation was created at:
+
+- `implementation/cucfs-v2.1/src/ingest.rs`
+- `implementation/cucfs-v2.1/INGEST_IMPLEMENTATION_NOTES.md`
+
+This is newly authored code, not reconstructed history. It is deliberately outside `recovery/`; the historical v2.1 fragments and v2.0 candidate remain unchanged.
+
+The implementation follows the recovered ingest call shape and intended candidate APIs. It adds strict allowlisted JSON policy parsing (with no shell-linter support), source/target symlink rejection, canonical source/policy containment, URI validation, evaluator numeric/digest checks, record/extent checks, and full-image staging followed by same-directory temporary-file replacement.
+
+### Current integration blockers
+
+- The recovered `policy-v2.1.rs.candidate` is not valid Rust as currently preserved: it contains malformed function signatures/expressions and incomplete generic type annotations. The new implementation expects the intended API and a repaired integration policy module.
+- The existing B+ tree reader still needs cycle detection, duplicate-page detection, page-count/offset hardening, and safer handling of malformed images before it can be trusted on untrusted volumes.
+- No canonical `Cargo.toml` or pinned dependency set exists yet. The new source additionally requires `serde_json`.
+- The source has not completed its parser-only GitHub Actions check at the time of this audit update. A successful parser check would still not be a Cargo type-check or runtime validation.
+
+**Disposition:** review candidate only. Do not wire into the recovered `main.rs`, merge as production code, or use on irreplaceable data until the policy/B+ tree integration blockers and full test gates are resolved.
