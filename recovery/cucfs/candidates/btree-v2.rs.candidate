@@ -1,0 +1,214 @@
+use std::io;
+use bytemuck::{Pod, Zeroable};
+
+use crate::layout::{RagEdgeV2, StalkRecordV2, BLOCK_SIZE};
+
+pub const NODE_INTERNAL: u16 = 1;
+pub const NODE_LEAF_STALK: u16 = 2;
+pub const NODE_LEAF_RAG: u16 = 3;
+
+pub const MAX_INTERNAL_KEYS: usize = 125;
+pub const MAX_STALK_LEAVES: usize = 15;
+pub const MAX_RAG_LEAVES: usize = 62;
+
+/// 32-byte Internal Routing Entry with embedded 128-bit BLAKE3 child Merkle pointer
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct InternalRoutingEntry {
+    pub key_min: u64,             // Smallest stalk_id or LSH key in child subtree
+    pub child_block: u64,         // Physical 4 KiB block of child BTreeNodePage
+    pub child_blake3_128: [u8; 16], // Truncated 128-bit BLAKE3 MAC of child page
+}
+
+const _: () = assert!(std::mem::size_of::<InternalRoutingEntry>() == 32);
+
+/// 64-byte Header shared by all Dynamic B+ Tree Metadata Pages
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct BTreePageHeader {
+    pub magic: [u8; 4],           // "CUCB"
+    pub node_type: u16,           // NODE_INTERNAL (1), NODE_LEAF_STALK (2), NODE_LEAF_RAG (3)
+    pub item_count: u16,          // Active entries in this page
+    pub generation_epoch: u64,    // Epoch when this CoW page was written
+    pub self_block: u64,          // Physical block number of this page
+    pub next_leaf_block: u64,     // Right-sibling leaf pointer (0 if rightmost or internal)
+    pub prev_leaf_block: u64,     // Left-sibling leaf pointer (0 if leftmost or internal)
+    pub reserved: [u8; 24],       // Zero-padded alignment to 64 bytes
+}
+
+const _: () = assert!(std::mem::size_of::<BTreePageHeader>() == 64);
+
+/// Dynamic Copy-on-Write Free-Space & Metadata Page Allocator
+pub struct DynamicBlockAllocator {
+    pub total_blocks: u64,
+    pub next_unallocated: u64,
+    pub reclaimed_blocks: Vec<u64>,
+}
+
+impl DynamicBlockAllocator {
+    pub fn new(total_blocks: u64, next_unallocated: u64) -> Self {
+        Self {
+            total_blocks,
+            next_unallocated,
+            reclaimed_blocks: Vec::new(),
+        }
+    }
+
+    /// Allocate a fresh 4096-byte physical block (prefers coalesced reclaimed blocks first)
+    pub fn alloc_block(&mut self) -> io::Result<u64> {
+        if let Some(blk) = self.reclaimed_blocks.pop() {
+            return Ok(blk);
+        }
+        // Keep last block reserved for Backup Superblock SB_1
+        if self.next_unallocated >= self.total_blocks.saturating_sub(1) {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "Dynamic block pool exhausted (no free 4 KiB blocks available)",
+            ));
+        }
+        let blk = self.next_unallocated;
+        self.next_unallocated += 1;
+        Ok(blk)
+    }
+
+    /// Return a superseded CoW block to the free pool for future reuse
+    pub fn free_block(&mut self, blk: u64) {
+        if blk >= 7 && blk < self.total_blocks.saturating_sub(1) {
+            self.reclaimed_blocks.push(blk);
+        }
+    }
+
+    pub fn free_count(&self) -> u64 {
+        let tail_free = self
+            .total_blocks
+            .saturating_sub(1)
+            .saturating_sub(self.next_unallocated);
+        tail_free + (self.reclaimed_blocks.len() as u64)
+    }
+}
+
+/// Serialize a Dynamic Stalk Leaf Page (4096 bytes) with trailing 256-bit BLAKE3 MAC
+pub fn pack_stalk_leaf_page(
+    self_block: u64,
+    epoch: u64,
+    prev_leaf: u64,
+    next_leaf: u64,
+    records: &[StalkRecordV2],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if records.len() > MAX_STALK_LEAVES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Stalk leaf page capacity exceeded (max 15 records per 4 KiB leaf)",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_LEAF_STALK,
+        item_count: records.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: next_leaf,
+        prev_leaf_block: prev_leaf,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, rec) in records.iter().enumerate() {
+        let off = 64 + i * 256;
+        page[off..off + 256].copy_from_slice(bytemuck::bytes_of(rec));
+    }
+
+    // Bytes 0x000..0xFDF signed by 32-byte BLAKE3 MAC at 0xFE0..0xFFF
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+/// Serialize a Dynamic RAG Edge Leaf Page (4096 bytes) with trailing 256-bit BLAKE3 MAC
+pub fn pack_rag_leaf_page(
+    self_block: u64,
+    epoch: u64,
+    prev_leaf: u64,
+    next_leaf: u64,
+    edges: &[RagEdgeV2],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if edges.len() > MAX_RAG_LEAVES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "RAG leaf page capacity exceeded (max 62 edges per 4 KiB leaf)",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_LEAF_RAG,
+        item_count: edges.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: next_leaf,
+        prev_leaf_block: prev_leaf,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, edge) in edges.iter().enumerate() {
+        let off = 64 + i * 64;
+        page[off..off + 64].copy_from_slice(bytemuck::bytes_of(edge));
+    }
+
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+/// Serialize an Internal Routing Node (up to 125 child pointers) with Merkle child hashes
+pub fn pack_internal_node_page(
+    self_block: u64,
+    epoch: u64,
+    entries: &[InternalRoutingEntry],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if entries.len() > MAX_INTERNAL_KEYS {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Internal routing page exceeded max 125 keys",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_INTERNAL,
+        item_count: entries.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: 0,
+        prev_leaf_block: 0,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, entry) in entries.iter().enumerate() {
+        let off = 64 + i * 32;
+        page[off..off + 32].copy_from_slice(bytemuck::bytes_of(entry));
+    }
+
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+/// Verify a 4096-byte B+ Tree page header magic and trailing 256-bit BLAKE3 MAC
+pub fn verify_btree_page(page: &[u8; BLOCK_SIZE]) -> Result<BTreePageHeader, &'static str> {
+    let hdr: BTreePageHeader = *bytemuck::from_bytes(&page[..64]);
+    if &hdr.magic != b"CUCB" {
+        return Err("Invalid B+ Tree page magic (expected 'CUCB')");
+    }
+    let computed_mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    if page[0xFE0..0x1000] != computed_mac {
+        return Err("B+ Tree page failed 256-bit BLAKE3 MAC verification");
+    }
+    Ok(hdr)
+}
