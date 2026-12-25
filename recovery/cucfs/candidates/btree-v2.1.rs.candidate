@@ -1,0 +1,772 @@
+use std::io;
+use bytemuck::{Pod, Zeroable};
+
+use crate::layout::{RagEdgeV2, StalkRecordV2, BLOCK_SIZE};
+
+pub const NODE_INTERNAL: u16 = 1;
+pub const NODE_LEAF_STALK: u16 = 2;
+pub const NODE_LEAF_RAG: u16 = 3;
+
+pub const MAX_INTERNAL_KEYS: usize = 125;
+pub const MAX_STALK_LEAVES: usize = 15;
+pub const MAX_RAG_LEAVES: usize = 62;
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct InternalRoutingEntry {
+    pub key_min: u64,
+    pub child_block: u64,
+    pub child_blake3_128: [u8; 16],
+}
+
+const _: () = assert!(std::mem::size_of::<InternalRoutingEntry>() == 32);
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct BTreePageHeader {
+    pub magic: [u8; 4],
+    pub node_type: u16,
+    pub item_count: u16,
+    pub generation_epoch: u64,
+    pub self_block: u64,
+    pub next_leaf_block: u64,
+    pub prev_leaf_block: u64,
+    pub reserved: [u8; 24],
+}
+
+const _: () = assert!(std::mem::size_of::<BTreePageHeader>() == 64);
+
+pub struct DynamicBlockAllocator {
+    pub total_blocks: u64,
+    pub next_unallocated: u64,
+    pub reclaimed_blocks: Vec<u64>,
+}
+
+impl DynamicBlockAllocator {
+    pub fn new(total_blocks: u64, next_unallocated: u64) -> Self {
+        Self {
+            total_blocks,
+            next_unallocated,
+            reclaimed_blocks: Vec::new(),
+        }
+    }
+
+    pub fn alloc_block(&mut self) -> io::Result<u64> {
+        if let Some(blk) = self.reclaimed_blocks.pop() {
+            return Ok(blk);
+        }
+        if self.next_unallocated >= self.total_blocks.saturating_sub(1) {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "Dynamic block pool exhausted (no free 4 KiB blocks available)",
+            ));
+        }
+        let blk = self.next_unallocated;
+        self.next_unallocated += 1;
+        Ok(blk)
+    }
+
+    pub fn alloc_contiguous(&mut self, count: u64) -> io::Result<u64> {
+        if count == 0 {
+            return Ok(0);
+        }
+        if self.next_unallocated + count > self.total_blocks.saturating_sub(1) {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "Insufficient contiguous blocks remaining on volume",
+            ));
+        }
+        let start = self.next_unallocated;
+        self.next_unallocated += count;
+        Ok(start)
+    }
+
+    pub fn free_block(&mut self, blk: u64) {
+        if blk >= 2 && blk < self.total_blocks.saturating_sub(1) {
+            self.reclaimed_blocks.push(blk);
+        }
+    }
+
+    pub fn free_count(&self) -> u64 {
+        let tail_free = self
+            .total_blocks
+            .saturating_sub(1)
+            .saturating_sub(self.next_unallocated);
+        tail_free + (self.reclaimed_blocks.len() as u64)
+    }
+}
+
+pub fn pack_stalk_leaf_page(
+    self_block: u64,
+    epoch: u64,
+    prev_leaf: u64,
+    next_leaf: u64,
+    records: &[StalkRecordV2],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if records.len() > MAX_STALK_LEAVES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Stalk leaf page exceeded max 15 records",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_LEAF_STALK,
+        item_count: records.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: next_leaf,
+        prev_leaf_block: prev_leaf,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, rec) in records.iter().enumerate() {
+        let off = 64 + i * 256;
+        page[off..off + 256].copy_from_slice(bytemuck::bytes_of(rec));
+    }
+
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+pub fn pack_rag_leaf_page(
+    self_block: u64,
+    epoch: u64,
+    prev_leaf: u64,
+    next_leaf: u64,
+    edges: &[RagEdgeV2],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if edges.len() > MAX_RAG_LEAVES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "RAG leaf page exceeded max 62 edges",
+        ));
+    }
+
+    let mut page = [0u8; BLOCK_SIZE];
+    let hdr = BTreePageHeader {
+        magic: *b"CUCB",
+        node_type: NODE_LEAF_RAG,
+        item_count: edges.len() as u16,
+        generation_epoch: epoch,
+        self_block,
+        next_leaf_block: next_leaf,
+        prev_leaf_block: prev_leaf,
+        reserved: [0u8; 24],
+    };
+
+    page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+    for (i, edge) in edges.iter().enumerate() {
+        let off = 64 + i * 64;
+        page[off..off + 64].copy_from_slice(bytemuck::bytes_of(edge));
+    }
+
+    let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+    page[0xFE0..0x1000].copy_from_slice(&mac);
+    Ok((page, mac))
+}
+
+pub fn pack_internal_node_page(
+    self_block: u64,
+    epoch: u64,
+    entries: &[InternalRoutingEntry],
+) -> io::Result<([u8; BLOCK_SIZE], [u8; 32])> {
+    if entries.len() > MAX_INTERNAL_KEYS {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+```
+
+Use code with caution.
+
+"Internal routing page exceeded max 125 keys",
+
+));
+
+}
+
+let mut page = [0u8; BLOCK_SIZE];
+
+let hdr = BTreePageHeader {
+
+magic: *b"CUCB",
+
+node_type: NODE_INTERNAL,
+
+item_count: entries.len() as u16,
+
+generation_epoch: epoch,
+
+self_block,
+
+next_leaf_block: 0,
+
+prev_leaf_block: 0,
+
+reserved: [0u8; 24],
+
+};
+
+page[..64].copy_from_slice(bytemuck::bytes_of(&hdr));
+
+for (i, entry) in entries.iter().enumerate() {
+
+let off = 64 + i * 32;
+
+page[off..off + 32].copy_from_slice(bytemuck::bytes_of(entry));
+
+}
+
+let mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+
+page[0xFE0..0x1000].copy_from_slice(&mac);
+
+Ok((page, mac))
+
+}
+
+pub fn verify_btree_page(page: &[u8]) -> Result<BTreePageHeader, String> {
+
+if page.len() != BLOCK_SIZE {
+
+return Err("Invalid B+ Tree page length".into());
+
+}
+
+let hdr: BTreePageHeader = *bytemuck::from_bytes(&page[..64]);
+
+if &hdr.magic != b"CUCB" {
+
+return Err("Invalid B+ Tree page magic (expected 'CUCB')".into());
+
+}
+
+let computed_mac = *blake3::hash(&page[..0xFE0]).as_bytes();
+
+if page[0xFE0..0x1000] != computed_mac {
+
+return Err(format!(
+
+"B+ Tree page at block {} failed 256-bit BLAKE3 MAC",
+
+hdr.self_block
+
+));
+
+}
+
+Ok(hdr)
+
+}
+
+fn build_internal_hierarchy(
+
+mmap: &mut [u8],
+
+alloc: &mut DynamicBlockAllocator,
+
+epoch: u64,
+
+mut current_level: Vec,
+
+) -> io::Result<(u64, [u8; 32])> {
+
+if current_level.len() == 1 {
+
+let root_blk = current_level[0].child_block;
+
+let page_off = (root_blk as usize) * BLOCK_SIZE;
+
+let mut root_mac = [0u8; 32];
+
+root_mac.copy_from_slice(&mmap[page_off + 0xFE0..page_off + 0x1000]);
+
+return Ok((root_blk, root_mac));
+
+}
+
+while current_level.len() > 1 {
+
+let mut next_level = Vec::new();
+
+for chunk in current_level.chunks(MAX_INTERNAL_KEYS) {
+
+let node_blk = alloc.alloc_block()?;
+
+let (page, mac) = pack_internal_node_page(node_blk, epoch, chunk)?;
+
+let off = (node_blk as usize) * BLOCK_SIZE;
+
+mmap[off..off + BLOCK_SIZE].copy_from_slice(&page);
+
+let mut mac_128 = [0u8; 16];
+
+mac_128.copy_from_slice(&mac[..16]);
+
+next_level.push(InternalRoutingEntry {
+
+key_min: chunk[0].key_min,
+
+child_block: node_blk,
+
+child_blake3_128: mac_128,
+
+});
+
+}
+
+current_level = next_level;
+
+}
+
+let root_blk = current_level[0].child_block;
+
+let page_off = (root_blk as usize) * BLOCK_SIZE;
+
+let mut root_mac = [0u8; 32];
+
+root_mac.copy_from_slice(&mmap[page_off + 0xFE0..page_off + 0x1000]);
+
+Ok((root_blk, root_mac))
+
+}
+
+pub fn write_stalk_btree(
+
+mmap: &mut [u8],
+
+alloc: &mut DynamicBlockAllocator,
+
+epoch: u64,
+
+records: &[StalkRecordV2],
+
+) -> io::Result<(u64, [u8; 32])> {
+
+if records.is_empty() {
+
+let blk = alloc.alloc_block()?;
+
+let (page, mac) = pack_stalk_leaf_page(blk, epoch, 0, 0, &[])?;
+
+let off = (blk as usize) * BLOCK_SIZE;
+
+mmap[off..off + BLOCK_SIZE].copy_from_slice(&page);
+
+return Ok((blk, mac));
+
+}
+
+let chunks: Vec<&[StalkRecordV2]> = records.chunks(MAX_STALK_LEAVES).collect();
+
+let mut leaf_blocks = Vec::with_capacity(chunks.len());
+
+for _ in 0..chunks.len() {
+
+leaf_blocks.push(alloc.alloc_block()?);
+
+}
+
+let mut level_entries = Vec::with_capacity(chunks.len());
+
+for (i, chunk) in chunks.iter().enumerate() {
+
+let self_blk = leaf_blocks[i];
+
+let prev_blk = if i > 0 { leaf_blocks[i - 1] } else { 0 };
+
+let next_blk = if i + 1 < leaf_blocks.len() {
+
+leaf_blocks[i + 1]
+
+} else {
+
+0
+
+};
+
+let (page, mac) = pack_stalk_leaf_page(self_blk, epoch, prev_blk, next_blk, chunk)?;
+
+let off = (self_blk as usize) * BLOCK_SIZE;
+
+mmap[off..off + BLOCK_SIZE].copy_from_slice(&page);
+
+let mut mac_128 = [0u8; 16];
+
+mac_128.copy_from_slice(&mac[..16]);
+
+level_entries.push(InternalRoutingEntry {
+
+key_min: chunk[0].stalk_id,
+
+child_block: self_blk,
+
+child_blake3_128: mac_128,
+
+});
+
+}
+
+build_internal_hierarchy(mmap, alloc, epoch, level_entries)
+
+}
+
+pub fn write_rag_btree(
+
+mmap: &mut [u8],
+
+alloc: &mut DynamicBlockAllocator,
+
+epoch: u64,
+
+edges: &[RagEdgeV2],
+
+) -> io::Result<(u64, [u8; 32])> {
+
+if edges.is_empty() {
+
+let blk = alloc.alloc_block()?;
+
+let (page, mac) = pack_rag_leaf_page(blk, epoch, 0, 0, &[])?;
+
+let off = (blk as usize) * BLOCK_SIZE;
+
+mmap[off..off + BLOCK_SIZE].copy_from_slice(&page);
+
+return Ok((blk, mac));
+
+}
+
+let chunks: Vec<&[RagEdgeV2]> = edges.chunks(MAX_RAG_LEAVES).collect();
+
+let mut leaf_blocks = Vec::with_capacity(chunks.len());
+
+for _ in 0..chunks.len() {
+
+leaf_blocks.push(alloc.alloc_block()?);
+
+}
+
+let mut level_entries = Vec::with_capacity(chunks.len());
+
+for (i, chunk) in chunks.iter().enumerate() {
+
+let self_blk = leaf_blocks[i];
+
+let prev_blk = if i > 0 { leaf_blocks[i - 1] } else { 0 };
+
+let next_blk = if i + 1 < leaf_blocks.len() {
+
+leaf_blocks[i + 1]
+
+} else {
+
+0
+
+};
+
+let (page, mac) = pack_rag_leaf_page(self_blk, epoch, prev_blk, next_blk, chunk)?;
+
+let off = (self_blk as usize) * BLOCK_SIZE;
+
+mmap[off..off + BLOCK_SIZE].copy_from_slice(&page);
+
+let mut mac_128 = [0u8; 16];
+
+mac_128.copy_from_slice(&mac[..16]);
+
+level_entries.push(InternalRoutingEntry {
+
+key_min: chunk[0].edge_id,
+
+child_block: self_blk,
+
+child_blake3_128: mac_128,
+
+});
+
+}
+
+build_internal_hierarchy(mmap, alloc, epoch, level_entries)
+
+}
+
+pub fn read_all_stalks_from_btree(
+
+mmap: &[u8],
+
+root_block: u64,
+
+total_blocks: u64,
+
+) -> Result<(Vec, Vec, [u8; 32]), String> {
+
+let mut out_records = Vec::new();
+
+let mut visited_blocks = Vec::new();
+
+fn walk(
+
+mmap: &[u8],
+
+blk: u64,
+
+total_blocks: u64,
+
+expected_mac_128: Option<[u8; 16]>,
+
+out: &mut Vec,
+
+visited: &mut Vec,
+
+) -> Result<[u8; 32], String> {
+
+if blk == 0 || blk >= total_blocks {
+
+return Err(format!("B+ Tree pointer out of bounds: block {}", blk));
+
+}
+
+let off = (blk as usize) * BLOCK_SIZE;
+
+let page = &mmap[off..off + BLOCK_SIZE];
+
+let hdr = verify_btree_page(page)?;
+
+let mut page_mac = [0u8; 32];
+
+page_mac.copy_from_slice(&page[0xFE0..0x1000]);
+
+if let Some(exp) = expected_mac_128 {
+
+if page_mac[..16] != exp {
+
+return Err(format!("Merkle pointer mismatch at B+ Tree block {}", blk));
+
+}
+
+}
+
+visited.push(blk);
+
+match hdr.node_type {
+
+NODE_INTERNAL => {
+
+let count = hdr.item_count as usize;
+
+if count > MAX_INTERNAL_KEYS {
+
+return Err(format!("Corrupt internal key count {} at block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let e_off = 64 + i * 32;
+
+let entry: &InternalRoutingEntry = bytemuck::from_bytes(&page[e_off..e_off + 32]);
+
+walk(
+
+mmap,
+
+entry.child_block,
+
+total_blocks,
+
+Some(entry.child_blake3_128),
+
+out,
+
+visited,
+
+)?;
+
+}
+
+}
+
+NODE_LEAF_STALK => {
+
+let count = hdr.item_count as usize;
+
+if count > MAX_STALK_LEAVES {
+
+return Err(format!("Corrupt stalk leaf count {} at block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let r_off = 64 + i * 256;
+
+let rec: &StalkRecordV2 = bytemuck::from_bytes(&page[r_off..r_off + 256]);
+
+if rec.stalk_id > 0 {
+
+out.push(*rec);
+
+}
+
+}
+
+}
+
+other => {
+
+return Err(format!("Unexpected node_type {} at block {}", other, blk));
+
+}
+
+}
+
+Ok(page_mac)
+
+}
+
+let root_mac = walk(mmap, root_block, total_blocks, None, &mut out_records, &mut visited_blocks)?;
+
+Ok((out_records, visited_blocks, root_mac))
+
+}
+
+pub fn read_all_rag_edges_from_btree(
+
+mmap: &[u8],
+
+root_block: u64,
+
+total_blocks: u64,
+
+) -> Result<(Vec, Vec), String> {
+
+let mut out_edges = Vec::new();
+
+let mut visited_blocks = Vec::new();
+
+fn walk(
+
+mmap: &[u8],
+
+blk: u64,
+
+total_blocks: u64,
+
+expected_mac_128: Option<[u8; 16]>,
+
+out: &mut Vec,
+
+visited: &mut Vec,
+
+) -> Result<(), String> {
+
+if blk == 0 || blk >= total_blocks {
+
+return Err(format!("RAG B+ Tree pointer out of bounds: block {}", blk));
+
+}
+
+let off = (blk as usize) * BLOCK_SIZE;
+
+let page = &mmap[off..off + BLOCK_SIZE];
+
+let hdr = verify_btree_page(page)?;
+
+if let Some(exp) = expected_mac_128 {
+
+if page[0xFE0..0xFF0] != exp {
+
+return Err(format!("Merkle pointer mismatch at RAG block {}", blk));
+
+}
+
+}
+
+visited.push(blk);
+
+match hdr.node_type {
+
+NODE_INTERNAL => {
+
+let count = hdr.item_count as usize;
+
+if count > MAX_INTERNAL_KEYS {
+
+return Err(format!("Corrupt internal key count {} at RAG block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let e_off = 64 + i * 32;
+
+let entry: &InternalRoutingEntry = bytemuck::from_bytes(&page[e_off..e_off + 32]);
+
+walk(
+
+mmap,
+
+entry.child_block,
+
+total_blocks,
+
+Some(entry.child_blake3_128),
+
+out,
+
+visited,
+
+)?;
+
+}
+
+}
+
+NODE_LEAF_RAG => {
+
+let count = hdr.item_count as usize;
+
+if count > MAX_RAG_LEAVES {
+
+return Err(format!("Corrupt RAG leaf count {} at block {}", count, blk));
+
+}
+
+for i in 0..count {
+
+let e_off = 64 + i * 64;
+
+let edge: &RagEdgeV2 = bytemuck::from_bytes(&page[e_off..e_off + 64]);
+
+if edge.edge_id > 0 {
+
+out.push(*edge);
+
+}
+
+}
+
+}
+
+other => {
+
+return Err(format!("Unexpected node_type {} at RAG block {}", other, blk));
+
+}
+
+}
+
+Ok(())
+
+}
+
+walk(mmap, root_block, total_blocks, None, &mut out_edges, &mut visited_blocks)?;
+
+Ok((out_edges, visited_blocks))
+
+}
+
