@@ -7,8 +7,8 @@ The current binary exposes four operational commands. Mounting is intentionally 
 From the repository root:
 
 ```sh
-cargo test --manifest-path implementation/cucfs-v2.1/Cargo.toml
-cargo build --release --manifest-path implementation/cucfs-v2.1/Cargo.toml
+cargo test --locked --manifest-path implementation/cucfs-v2.1/Cargo.toml
+cargo build --locked --release --manifest-path implementation/cucfs-v2.1/Cargo.toml
 ```
 
 The binary is named `cucfs`.
