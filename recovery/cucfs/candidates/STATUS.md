@@ -86,3 +86,12 @@ The policy module is not present as a complete clean here-doc in the recovered s
 5. Add golden layout tests and fault-injection recovery tests before treating the filesystem as safe for real data.
 
 No compiler or test execution was performed in this phase.
+
+
+### Transcript cleanup note
+
+The v2.1 B+ tree here-doc contained one transcript-inserted Markdown fence and the phrase `Use code with caution.` inside a Rust error-construction expression. Those 29 transcript-only characters were removed; the Rust expression itself was retained. A post-write fetch confirmed that the candidate no longer contains that marker or Markdown fences. This is a mechanical transcript cleanup, not a compile verification.
+
+### Source completeness boundary
+
+The v2.1 setup script contains complete here-docs for `layout.rs` and `btree.rs`, but not a complete set of all required modules. The policy material remains separate and truncated; matching complete here-docs for compression, mkfs, fsck, ingest, extract, and main were not all recoverable from that setup-script section. Those modules must be sourced from their own complete submissions or reimplemented transparently as new code with new provenance.
