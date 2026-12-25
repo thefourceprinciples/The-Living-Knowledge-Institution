@@ -141,9 +141,11 @@ No Rust compilation or Cargo test execution was performed in this phase.
 
 A separate v2.1 conversation submission titled "Updated `src/ingest.rs` (Policy-Aware Multi-Page B+ Tree Ingestion)" was recovered as `ingest-v2.1-policy-aware.fragment.txt` (270 lines). It ends inside the per-file policy evaluation section, before the function and module are closed. It is therefore an independent, more focused fragment, not a complete source module.
 
-The earlier v2 ingest block also terminates mid-expression. The bootstrap-script rendition is longer but contains an inserted continuation instruction and embedded Markdown fence. The three records corroborate the intended ingest responsibilities but do not provide a clean complete source file. No missing tail has been reconstructed.
+A focused recovery pass found a complete, separately fenced **v2.0** ingest submission in the v2.0 archive. It is preserved as `ingest-v2.rs.candidate` with source boundaries, blob provenance, and mechanical normalization documented. The 859-line block contains `IngestOptions` and `ingest_into_volume`; coarse brace counts balance, but the source contains a suspicious `sum::()` expression and has not been compiled or tested.
 
-**Decision:** ingest remains the sole major source-module gap in the recovered v2.1 module set. A future implementation must either recover a complete source submission or be clearly labeled a new, independently authored implementation with new provenance.
+This does **not** fill the v2.1 gap. The v2.0 source depends on the v2.0 layout/compression API and does not implement the v2.1 policy-aware interface. The v2.1 bootstrap-script rendition remains transcript-contaminated, and the separate policy-aware submission ends mid-function.
+
+**Decision:** historical ingest source is now recovered for v2.0 only. The v2.1 source-module gap remains. Do not mix versions or silently adapt the v2.0 candidate. Continue searching for a complete v2.1 submission; if none exists, request explicit authorization for a separately labeled new implementation.
 
 
 ## Phase 4 — static interface audit
