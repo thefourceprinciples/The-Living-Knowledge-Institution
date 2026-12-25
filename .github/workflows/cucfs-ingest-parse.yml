@@ -10,6 +10,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      refresh_lockfile:
+        description: "Re-resolve dependencies and update Cargo.lock on this branch"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,15 +53,19 @@ jobs:
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/main.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
 
+      - name: Prepare dependency lockfile
+        env:
+          REFRESH_LOCKFILE: ${{ inputs.refresh_lockfile || 'false' }}
+        run: |
+          cd "$RUNNER_TEMP/cucfs-source"
+          if [ ! -f implementation/cucfs-v2.1/Cargo.lock ] || [ "$REFRESH_LOCKFILE" = "true" ]; then
+            cargo generate-lockfile --manifest-path implementation/cucfs-v2.1/Cargo.toml
+          fi
+
       - name: Build and test complete CUCFS v2.1 crate
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
-          cargo test --manifest-path implementation/cucfs-v2.1/Cargo.toml
-
-      - name: Generate dependency lockfile
-        run: |
-          cd "$RUNNER_TEMP/cucfs-source"
-          cargo generate-lockfile --manifest-path implementation/cucfs-v2.1/Cargo.toml
+          cargo test --locked --manifest-path implementation/cucfs-v2.1/Cargo.toml
 
       - name: Commit generated Cargo.lock to the source branch
         env:
