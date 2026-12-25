@@ -8,6 +8,7 @@ use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
 use memmap2::Mmap;
+use uuid::Uuid;
 
 use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
 use crate::compression::decompress_slab;
@@ -179,8 +180,15 @@ fn restore_payload(
 }
 
 fn write_new_file(path: &Path, parent: &Path, payload: &[u8], locked: bool) -> io::Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let temp_path = parent.join(format!(
+        ".cucfs-extract-{}.tmp",
+        Uuid::new_v4().simple()
+    ));
     let result: io::Result<()> = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)?;
         file.write_all(payload)?;
         file.sync_all()?;
         if locked {
@@ -190,11 +198,16 @@ fn write_new_file(path: &Path, parent: &Path, payload: &[u8], locked: bool) -> i
             file.sync_all()?;
         }
         drop(file);
+
+        // A same-directory hard link publishes the complete file atomically
+        // without replacing an existing destination.
+        fs::hard_link(&temp_path, path)?;
+        fs::remove_file(&temp_path)?;
         fs::File::open(parent)?.sync_all()?;
         Ok(())
     })();
     if result.is_err() {
-        let _ = fs::remove_file(path);
+        let _ = fs::remove_file(&temp_path);
     }
     result
 }
