@@ -860,4 +860,79 @@ mod tests {
         std::fs::remove_file(target).unwrap();
     }
 
+    #[test]
+    fn extent_boundaries_reject_reserved_and_tree_blocks_but_allow_adjacent_data() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut image = std::fs::read(&target).unwrap();
+        let sb = selected_superblock(&image).unwrap();
+
+        // Give a non-genesis file a valid payload in the first allocatable block.
+        let payload = image[5 * BLOCK_SIZE..6 * BLOCK_SIZE].to_vec();
+        image[6 * BLOCK_SIZE..7 * BLOCK_SIZE].copy_from_slice(&payload);
+        let record_start = 2 * BLOCK_SIZE + 64;
+        let mut record: StalkRecordV2 =
+            bytemuck::pod_read_unaligned(&image[record_start..record_start + 256]);
+        record.stalk_id = 2;
+        record.primary_extent.physical_block = 6;
+        record.name_or_uri = [0; 56];
+        record.name_or_uri[..9].copy_from_slice(b"/boundary");
+        record.record_blake3 = record.compute_mac();
+
+        // Block 5 is reserved for genesis and cannot be claimed by another file.
+        let mut reserved_record = record;
+        reserved_record.primary_extent.physical_block = 5;
+        reserved_record.record_blake3 = reserved_record.compute_mac();
+        let mut reserved_report = Report::default();
+        audit_stalk(
+            &image,
+            32,
+            &sb,
+            &reserved_record,
+            false,
+            &HashSet::new(),
+            &mut reserved_report,
+        );
+        assert!(
+            reserved_report.errors.iter().any(|error| error.contains("reserved volume blocks")),
+            "a non-genesis record must not claim the reserved genesis block"
+        );
+
+        // A physically allocatable block is still unavailable when occupied by a B+ tree page.
+        let mut tree_report = Report::default();
+        audit_stalk(
+            &image,
+            32,
+            &sb,
+            &record,
+            false,
+            &HashSet::from([6u64]),
+            &mut tree_report,
+        );
+        assert!(
+            tree_report.errors.iter().any(|error| error.contains("overlaps B+ tree page block 6")),
+            "a payload extent must not claim a B+ tree page"
+        );
+
+        // Half-open extent [6, 7) ends exactly where the next metadata page begins.
+        // Adjacency is valid; only an actual shared block is an overlap.
+        let mut adjacent_report = Report::default();
+        audit_stalk(
+            &image,
+            32,
+            &sb,
+            &record,
+            false,
+            &HashSet::from([7u64]),
+            &mut adjacent_report,
+        );
+        assert!(
+            adjacent_report.errors.is_empty(),
+            "an extent ending immediately before a metadata page must remain valid: {:?}",
+            adjacent_report.errors
+        );
+
+        std::fs::remove_file(target).unwrap();
+    }
+
 }
