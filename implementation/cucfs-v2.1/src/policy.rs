@@ -2,7 +2,6 @@
 //! Not recovered historical source. Structural checks do not establish truth,
 //! provenance, language validity, or JSON Schema conformance.
 
-use crate::compression::is_precompressed_magic;
 use serde_json::Value;
 
 pub const POLICY_FILENAME: &str = ".cucfs_policy.json";
@@ -50,6 +49,15 @@ pub struct JsonStructureEvaluator;
 pub struct MediaAssetEvaluator;
 pub struct CsvTabularEvaluator;
 pub struct CodeSyntaxEvaluator;
+
+fn has_precompressed_magic(header: &[u8]) -> bool {
+    header.starts_with(&[0x28, 0xB5, 0x2F, 0xFD])
+        || header.starts_with(&[0x04, 0x22, 0x4D, 0x18])
+        || header.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
+        || header.starts_with(b"PK\\x03\\x04")
+        || header.starts_with(&[0x89, b'P', b'N', b'G'])
+        || (header.len() >= 8 && &header[4..8] == b"ftyp")
+}
 
 fn outcome(
     payload: &[u8],
@@ -118,7 +126,7 @@ impl CoherenceEvaluator for MediaAssetEvaluator {
         if payload.len() < policy.min_bytes.max(4) {
             return rejected(payload, "Media payload is shorter than configured minimum");
         }
-        let recognized = is_precompressed_magic(payload)
+        let recognized = has_precompressed_magic(payload)
             || payload.starts_with(b"DDS ")
             || payload.starts_with(b"RIFF")
             || payload.starts_with(b"OggS")
