@@ -178,10 +178,6 @@ pub fn pack_internal_node_page(
     if entries.len() > MAX_INTERNAL_KEYS {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-```
-
-Use code with caution.
-
 "Internal routing page exceeded max 125 keys",
 
 ));
