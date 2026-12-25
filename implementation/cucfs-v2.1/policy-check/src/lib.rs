@@ -18,3 +18,6 @@ pub mod mkfs;
 
 #[path = "../../src/fsck.rs"]
 pub mod fsck;
+
+#[path = "../../src/extract.rs"]
+pub mod extract;
