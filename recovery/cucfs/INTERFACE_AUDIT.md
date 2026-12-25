@@ -178,3 +178,17 @@ A newly authored `src/extract.rs` validates superblock and tree integrity, valid
 Compression framing was updated because the extent stores block_count and original byte_length but no compressed byte length. LZ4 and Zstandard payloads now carry an explicit original-length and compressed-length prefix. Decoding checks both lengths and verifies zero-filled block padding. Uncompressed extents likewise require zero padding after the declared payload.
 
 The integration harness now compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract together. Latest successful CI: source parsing passed, **36 unit tests passed**, and the end-to-end format → ingest → fsck → extract test passed. This is not a full CLI/FUSE crate build or production safety validation.
+
+## 16. CLI and FUSE entry-point audit
+
+The recovered `main-v2.1.rs.candidate` is not a buildable or functional executable. It contains incomplete generic types (`Result`, `Vec`, `Option`), an invalid FUSE request lifetime signature, an incomplete directory-only filesystem implementation, and a mount command that advertises functionality without implementing file reads or writes. It also verifies only the primary superblock and uses `std::mem::forget(file)`, leaking the backing descriptor. The custom `passthrough` mount option does not provide the missing filesystem operations.
+
+A new complete crate root was added:
+- `implementation/cucfs-v2.1/Cargo.toml`
+- `implementation/cucfs-v2.1/src/lib.rs`
+- `implementation/cucfs-v2.1/src/main.rs`
+- `implementation/cucfs-v2.1/CLI.md`
+
+The CLI supports mkfs, ingest, fsck, and extract. Mount is explicitly disabled until a complete read-only FUSE implementation exists. The complete crate compiled and passed 36 library unit tests, 3 CLI tests, and 1 end-to-end volume round-trip test in GitHub Actions. The former isolated `policy-check/` harness was removed as redundant.
+
+The crate currently has a dependency manifest but no committed Cargo.lock yet. CI lockfile generation and artifact capture are being added. No FUSE mounting, concurrent-writer, power-loss, or broad fuzz/corruption testing has been performed.
