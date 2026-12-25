@@ -8,15 +8,15 @@ use std::path::{Component, Path, PathBuf};
 
 use memmap2::Mmap;
 
-use crate::btree::read\_all\_stalks\_from\_btree;
+use crate::btree::read_all_stalks_from_btree;
 
-use crate::compression::decompress\_slab;
+use crate::compression::decompress_slab;
 
 use crate::layout::{
 
-StalkRecordV2, SuperblockV2, BLOCK\_SIZE, STALK\_DIRECTORY, STALK\_INVARIANT\_LOCKED,
+StalkRecordV2, SuperblockV2, BLOCK_SIZE, STALK_DIRECTORY, STALK_INVARIANT_LOCKED,
 
-STALK\_QUARANTINED,
+STALK_QUARANTINED,
 
 };
 
@@ -24,21 +24,21 @@ pub struct ExtractOptions<'a> {
 
 pub target: &'a Path,
 
-pub out\_dir: &'a Path,
+pub out_dir: &'a Path,
 
 pub prefix: Option<&'a str>,
 
-pub include\_quarantine: bool,
+pub include_quarantine: bool,
 
 pub verbose: bool,
 
 }
 
-fn sanitize\_relative\_uri(uri: &str) -> Option {
+fn sanitize_relative_uri(uri: &str) -> Option {
 
 let mut clean = PathBuf::new();
 
-for comp in Path::new(uri.trim\_start\_matches('/')).components() {
+for comp in Path::new(uri.trim_start_matches('/')).components() {
 
 match comp {
 
@@ -46,13 +46,13 @@ Component::Normal(part) => clean.push(part),
 
 Component::CurDir => {}
 
-\_ => return None,
+_ => return None,
 
 }
 
 }
 
-if clean.as\_os\_str().is\_empty() {
+if clean.as_os_str().is_empty() {
 
 None
 
@@ -64,27 +64,27 @@ Some(clean)
 
 }
 
-pub fn extract\_from\_volume(opts: &ExtractOptions<'\_>) -> io::Result {
+pub fn extract_from_volume(opts: &ExtractOptions<'_>) -> io::Result {
 
 let file = OpenOptions::new().read(true).open(opts.target)?;
 
 let mmap = unsafe { Mmap::map(&file)? };
 
-let total\_disk\_blocks = (mmap.len() / BLOCK\_SIZE) as u64;
+let total_disk_blocks = (mmap.len() / BLOCK_SIZE) as u64;
 
-let last\_block\_off = ((total\_disk\_blocks - 1) as usize) * BLOCK\_SIZE;
+let last_block_off = ((total_disk_blocks - 1) as usize) * BLOCK_SIZE;
 
-let sb0: &SuperblockV2 = bytemuck::from\_bytes(&mmap[BLOCK\_SIZE..BLOCK\_SIZE * 2]);
+let sb0: &SuperblockV2 = bytemuck::from_bytes(&mmap[BLOCK_SIZE..BLOCK_SIZE * 2]);
 
 let sb1: &SuperblockV2 =
 
-bytemuck::from\_bytes(&mmap[last\_block\_off..last\_block\_off + BLOCK\_SIZE]);
+bytemuck::from_bytes(&mmap[last_block_off..last_block_off + BLOCK_SIZE]);
 
-let sb: &SuperblockV2 = if sb0.verify\_mac() {
+let sb: &SuperblockV2 = if sb0.verify_mac() {
 
 sb0
 
-} else if sb1.verify\_mac() {
+} else if sb1.verify_mac() {
 
 sb1
 
@@ -100,35 +100,35 @@ io::ErrorKind::InvalidData,
 
 };
 
-let (active\_recs, \_, \_) =
+let (active_recs, _, _) =
 
-read\_all\_stalks\_from\_btree(&mmap, sb.active\_ledger\_root, total\_disk\_blocks)
+read_all_stalks_from_btree(&mmap, sb.active_ledger_root, total_disk_blocks)
 
-.map\_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+.map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-let (quar\_recs, \_, \_) =
+let (quar_recs, _, _) =
 
-read\_all\_stalks\_from\_btree(&mmap, sb.quarantine\_root, total\_disk\_blocks)
+read_all_stalks_from_btree(&mmap, sb.quarantine_root, total_disk_blocks)
 
-.map\_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+.map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
 let mut records: Vec<(bool, StalkRecordV2)> = Vec::new();
 
-for rec in active\_recs {
+for rec in active_recs {
 
-if rec.verify\_mac() {
+if rec.verify_mac() {
 
-let is\_q = (rec.stalk\_flags & STALK\_QUARANTINED) != 0;
+let is_q = (rec.stalk_flags & STALK_QUARANTINED) != 0;
 
-records.push((is\_q, rec));
-
-}
+records.push((is_q, rec));
 
 }
 
-for rec in quar\_recs {
+}
 
-if rec.verify\_mac() {
+for rec in quar_recs {
+
+if rec.verify_mac() {
 
 records.push((true, rec));
 
@@ -136,49 +136,49 @@ records.push((true, rec));
 
 }
 
-records.sort\_by\_key(|(\_, r)| ((r.stalk\_flags & STALK\_DIRECTORY) == 0, r.stalk\_id));
+records.sort_by_key(|(_, r)| ((r.stalk_flags & STALK_DIRECTORY) == 0, r.stalk_id));
 
-fs::create\_dir\_all(opts.out\_dir)?;
+fs::create_dir_all(opts.out_dir)?;
 
-let mut restored\_files: u32 = 0;
+let mut restored_files: u32 = 0;
 
-let mut restored\_dirs: u32 = 0;
+let mut restored_dirs: u32 = 0;
 
-let mut skipped\_quarantine: u32 = 0;
+let mut skipped_quarantine: u32 = 0;
 
-let mut blake3\_failures: u32 = 0;
+let mut blake3_failures: u32 = 0;
 
-let prefix\_clean = opts.prefix.map(|p| p.trim\_matches('/'));
+let prefix_clean = opts.prefix.map(|p| p.trim_matches('/'));
 
-for (is\_q, rec) in records {
+for (is_q, rec) in records {
 
-let is\_dir = (rec.stalk\_flags & STALK\_DIRECTORY) != 0;
+let is_dir = (rec.stalk_flags & STALK_DIRECTORY) != 0;
 
-let uri = std::str::from\_utf8(&rec.name\_or\_uri)
+let uri = std::str::from_utf8(&rec.name_or_uri)
 
-.unwrap\_or("")
+.unwrap_or("")
 
-.trim\_end\_matches('\0');
+.trim_end_matches('\0');
 
-if let Some(pfx) = prefix\_clean {
+if let Some(pfx) = prefix_clean {
 
-if !pfx.is\_empty() && !uri.starts\_with(pfx) {
-
-continue;
-
-}
-
-}
-
-if is\_q && !opts.include\_quarantine {
-
-skipped\_quarantine += 1;
+if !pfx.is_empty() && !uri.starts_with(pfx) {
 
 continue;
 
 }
 
-let safe\_rel = match sanitize\_relative\_uri(uri) {
+}
+
+if is_q && !opts.include_quarantine {
+
+skipped_quarantine += 1;
+
+continue;
+
+}
+
+let safe_rel = match sanitize_relative_uri(uri) {
 
 Some(p) => p,
 
@@ -186,55 +186,55 @@ None => continue,
 
 };
 
-let dest\_path = if is\_q {
+let dest_path = if is_q {
 
-let fname = safe\_rel
+let fname = safe_rel
 
-.file\_name()
+.file_name()
 
-.unwrap\_or\_else(|| std::ffi::OsStr::new("quarantined.bin"));
+.unwrap_or_else(|| std::ffi::OsStr::new("quarantined.bin"));
 
-opts.out\_dir.join("quarantine").join(fname)
+opts.out_dir.join("quarantine").join(fname)
 
 } else {
 
-opts.out\_dir.join(&safe\_rel)
+opts.out_dir.join(&safe_rel)
 
 };
 
-if is\_dir {
+if is_dir {
 
-fs::create\_dir\_all(&dest\_path)?;
+fs::create_dir_all(&dest_path)?;
 
-restored\_dirs += 1;
-
-continue;
-
-}
-
-let ext = rec.primary\_extent;
-
-let ext\_end\_blk = ext.physical\_block + (ext.block\_count as u64);
-
-if ext.physical\_block == 0 || ext\_end\_blk >= total\_disk\_blocks {
-
-blake3\_failures += 1;
+restored_dirs += 1;
 
 continue;
 
 }
 
-let raw\_slab =
+let ext = rec.primary_extent;
 
-&mmap[(ext.physical\_block as usize) * BLOCK\_SIZE..(ext\_end\_blk as usize) * BLOCK\_SIZE];
+let ext_end_blk = ext.physical_block + (ext.block_count as u64);
 
-let decompressed = match decompress\_slab(raw\_slab, ext.codec, rec.byte\_length as usize) {
+if ext.physical_block == 0 || ext_end_blk >= total_disk_blocks {
+
+blake3_failures += 1;
+
+continue;
+
+}
+
+let raw_slab =
+
+&mmap[(ext.physical_block as usize) * BLOCK_SIZE..(ext_end_blk as usize) * BLOCK_SIZE];
+
+let decompressed = match decompress_slab(raw_slab, ext.codec, rec.byte_length as usize) {
 
 Ok(data) => data,
 
-Err(\_) => {
+Err(_) => {
 
-blake3\_failures += 1;
+blake3_failures += 1;
 
 continue;
 
@@ -242,43 +242,43 @@ continue;
 
 };
 
-if *blake3::hash(&decompressed).as\_bytes() != rec.payload\_blake3 {
+if *blake3::hash(&decompressed).as_bytes() != rec.payload_blake3 {
 
-blake3\_failures += 1;
+blake3_failures += 1;
 
 continue;
 
 }
 
-if let Some(parent) = dest\_path.parent() {
+if let Some(parent) = dest_path.parent() {
 
-fs::create\_dir\_all(parent)?;
-
-}
-
-fs::write(&dest\_path, &decompressed)?;
-
-if (rec.stalk\_flags & STALK\_INVARIANT\_LOCKED) != 0 {
-
-let mut perms = fs::metadata(&dest\_path)?.permissions();
-
-perms.set\_mode(0o444);
-
-fs::set\_permissions(&dest\_path, perms)?;
+fs::create_dir_all(parent)?;
 
 }
 
-restored\_files += 1;
+fs::write(&dest_path, &decompressed)?;
+
+if (rec.stalk_flags & STALK_INVARIANT_LOCKED) != 0 {
+
+let mut perms = fs::metadata(&dest_path)?.permissions();
+
+perms.set_mode(0o444);
+
+fs::set_permissions(&dest_path, perms)?;
+
+}
+
+restored_files += 1;
 
 if opts.verbose {
 
-let tag = if is\_q { "QUARANTINE" } else { "VERIFIED" };
+let tag = if is_q { "QUARANTINE" } else { "VERIFIED" };
 
 println!(
 
 " [{}] Stalk #{} -> {:?} ({} B, Codec={})",
 
-tag, rec.stalk\_id, dest\_path, rec.byte\_length, ext.codec
+tag, rec.stalk_id, dest_path, rec.byte_length, ext.codec
 
 );
 
@@ -290,10 +290,10 @@ println!(
 
 "[EXTRACT V2.1 COMPLETE] Restored {} file(s), {} dir(s) | Skipped Quarantine: {} | Failures: {}",
 
-restored\_files, restored\_dirs, skipped\_quarantine, blake3\_failures
+restored_files, restored_dirs, skipped_quarantine, blake3_failures
 
 );
 
-Ok(blake3\_failures == 0)
+Ok(blake3_failures == 0)
 
 }
