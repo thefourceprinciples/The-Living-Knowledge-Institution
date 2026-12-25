@@ -12,8 +12,8 @@ use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
 use crate::compression::decompress_slab;
 use crate::layout::{
     StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR,
-    EDGE_HARMONIC_LOCK, FLAG_QUARANTINE_ALERT, MAGIC_V2, STALK_DIRECTORY,
-    STALK_QUARANTINED,
+    EDGE_HARMONIC_LOCK, FLAG_QUARANTINE_ALERT, MAGIC_V2, STALK_ACTIVE,
+    STALK_APERTURE_STAGED, STALK_DIRECTORY, STALK_INVARIANT_LOCKED, STALK_QUARANTINED,
 };
 
 const FIRST_FRESH_BLOCK: u64 = 6;
@@ -252,9 +252,23 @@ fn audit_stalk(
         report.errors.push(format!("Stalk {} ({uri}) has out-of-range runes", record.stalk_id));
     }
 
+    let known_stalk_flags = STALK_ACTIVE
+        | STALK_INVARIANT_LOCKED
+        | STALK_QUARANTINED
+        | STALK_APERTURE_STAGED
+        | STALK_DIRECTORY;
+    if record.stalk_flags & !known_stalk_flags != 0 {
+        report.errors.push(format!(
+            "Stalk {} ({uri}) contains unsupported flag bits",
+            record.stalk_id
+        ));
+    }
     let quarantine_flag = (record.stalk_flags & STALK_QUARANTINED) != 0;
     if in_quarantine != quarantine_flag {
         report.errors.push(format!("Stalk {} ({uri}) is in the wrong quarantine tree/flag state", record.stalk_id));
+    }
+    if (record.stalk_flags & STALK_ACTIVE) == 0 {
+        report.errors.push(format!("Stalk {} ({uri}) is missing the active-state flag", record.stalk_id));
     }
     let margin = record.score_c * sb.k_compat - sb.lambda_cost;
     if !in_quarantine && (record.drift_d > sb.drift_gate_max || margin <= 0.0) {
@@ -1002,6 +1016,49 @@ mod tests {
             );
         }
 
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn unknown_record_flag_bits_fail_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut damaged = std::fs::read(&target).unwrap();
+
+        let page_start = 2 * BLOCK_SIZE;
+        let record_start = page_start + 64;
+        let flags_start = record_start + 64;
+        let flags = u16::from_ne_bytes(
+            damaged[flags_start..flags_start + 2].try_into().unwrap()
+        );
+        damaged[flags_start..flags_start + 2]
+            .copy_from_slice(&(flags | 0x8000).to_ne_bytes());
+
+        let record_digest = blake3::hash(&damaged[record_start..record_start + 224]);
+        damaged[record_start + 224..record_start + 256]
+            .copy_from_slice(record_digest.as_bytes());
+        let page_digest = blake3::hash(&damaged[page_start..page_start + 0xFE0]);
+        damaged[page_start + 0xFE0..page_start + BLOCK_SIZE]
+            .copy_from_slice(page_digest.as_bytes());
+
+        let mut primary: SuperblockV2 =
+            bytemuck::pod_read_unaligned(&damaged[BLOCK_SIZE..2 * BLOCK_SIZE]);
+        primary.merkle_root_blake3 = *page_digest.as_bytes();
+        primary.superblock_blake3 = primary.compute_mac();
+        damaged[BLOCK_SIZE..2 * BLOCK_SIZE]
+            .copy_from_slice(bytemuck::bytes_of(&primary));
+        let backup_start = damaged.len() - BLOCK_SIZE;
+        damaged[backup_start..].copy_from_slice(bytemuck::bytes_of(&primary));
+        std::fs::write(&target, &damaged).unwrap();
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+        assert_eq!(
+            after, before,
+            "read-only fsck must not modify a volume with unsupported record flags"
+        );
         std::fs::remove_file(target).unwrap();
     }
 
