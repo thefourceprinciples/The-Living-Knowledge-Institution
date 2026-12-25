@@ -54,7 +54,7 @@ fn has_precompressed_magic(header: &[u8]) -> bool {
     header.starts_with(&[0x28, 0xB5, 0x2F, 0xFD])
         || header.starts_with(&[0x04, 0x22, 0x4D, 0x18])
         || header.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
-        || header.starts_with(b"PK\\x03\\x04")
+        || header.starts_with(b"PK\x03\x04")
         || header.starts_with(&[0x89, b'P', b'N', b'G'])
         || (header.len() >= 8 && &header[4..8] == b"ftyp")
 }
