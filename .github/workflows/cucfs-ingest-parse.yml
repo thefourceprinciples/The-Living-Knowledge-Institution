@@ -1,4 +1,4 @@
-name: CUCFS v2.1 policy and ingest checks
+name: CUCFS v2.1 core module checks
 
 on:
   push:
@@ -35,9 +35,11 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/ingest.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/layout.rs > /dev/null
+          rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/btree.rs > /dev/null
           rustfmt --edition 2021 --emit stdout implementation/cucfs-v2.1/src/policy.rs > /dev/null
 
-      - name: Run isolated policy evaluator tests
+      - name: Run isolated layout, B+ tree, and policy tests
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           cargo test --manifest-path implementation/cucfs-v2.1/policy-check/Cargo.toml
