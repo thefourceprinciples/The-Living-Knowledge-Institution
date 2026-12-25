@@ -17,7 +17,9 @@ pub const NODE_LEAF_RAG: u16 = 3;
 
 const HEADER_SIZE: usize = 64;
 const PAGE_MAC_OFFSET: usize = 0xFE0;
-const FIRST_ALLOCATABLE_BLOCK: u64 = 6;
+const FIRST_TREE_PAGE_BLOCK: u64 = 2;
+const FIRST_FRESH_BLOCK: u64 = 6;
+const RESERVED_GENESIS_DATA_BLOCK: u64 = 5;
 const MAX_TREE_DEPTH: usize = 64;
 
 pub const MAX_INTERNAL_KEYS: usize = (PAGE_MAC_OFFSET - HEADER_SIZE) / 32;
@@ -64,19 +66,20 @@ impl DynamicBlockAllocator {
         }
     }
 
-    fn valid_data_block(&self, block: u64) -> bool {
-        block >= FIRST_ALLOCATABLE_BLOCK
+    fn valid_tree_page_block(&self, block: u64) -> bool {
+        block >= FIRST_TREE_PAGE_BLOCK
+            && block != RESERVED_GENESIS_DATA_BLOCK
             && block < self.total_blocks.saturating_sub(1)
     }
 
     pub fn alloc_block(&mut self) -> io::Result<u64> {
         while let Some(block) = self.reclaimed_blocks.pop_first() {
-            if self.valid_data_block(block) {
+            if self.valid_tree_page_block(block) {
                 return Ok(block);
             }
         }
 
-        if self.next_unallocated < FIRST_ALLOCATABLE_BLOCK
+        if self.next_unallocated < FIRST_FRESH_BLOCK
             || self.next_unallocated >= self.total_blocks.saturating_sub(1)
         {
             return Err(io::Error::new(
@@ -95,7 +98,7 @@ impl DynamicBlockAllocator {
         if count == 0 {
             return Err(invalid_input("Contiguous allocation count must be nonzero"));
         }
-        if self.next_unallocated < FIRST_ALLOCATABLE_BLOCK {
+        if self.next_unallocated < FIRST_FRESH_BLOCK {
             return Err(invalid_data("Allocator high-water mark overlaps reserved blocks"));
         }
         let end = self.next_unallocated.checked_add(count)
@@ -112,7 +115,7 @@ impl DynamicBlockAllocator {
     }
 
     pub fn free_block(&mut self, block: u64) {
-        if self.valid_data_block(block) && block < self.next_unallocated {
+        if self.valid_tree_page_block(block) && block < self.next_unallocated {
             self.reclaimed_blocks.insert(block);
         }
     }
@@ -133,8 +136,8 @@ fn invalid_input(message: impl Into<String>) -> io::Error {
 }
 
 fn image_geometry(image: &[u8], total_blocks: u64) -> Result<usize, String> {
-    if total_blocks <= FIRST_ALLOCATABLE_BLOCK + 1 {
-        return Err("Volume has too few blocks for CUCFS metadata".into());
+    if total_blocks < 16 {
+        return Err("Volume has fewer than the required 16 CUCFS blocks".into());
     }
     let expected = usize::try_from(total_blocks)
         .ok()
@@ -150,7 +153,10 @@ fn image_geometry(image: &[u8], total_blocks: u64) -> Result<usize, String> {
 }
 
 fn page_offset(block: u64, total_blocks: u64, image_len: usize) -> Result<usize, String> {
-    if block < FIRST_ALLOCATABLE_BLOCK || block >= total_blocks.saturating_sub(1) {
+    if block < FIRST_TREE_PAGE_BLOCK
+        || block == RESERVED_GENESIS_DATA_BLOCK
+        || block >= total_blocks.saturating_sub(1)
+    {
         return Err(format!("B+ tree page block {} is reserved or out of bounds", block));
     }
     let offset = usize::try_from(block)
@@ -183,7 +189,7 @@ pub fn verify_btree_page(page: &[u8]) -> Result<BTreePageHeader, String> {
     if &header.magic != b"CUCB" {
         return Err("Invalid B+ tree page magic".into());
     }
-    if header.self_block < FIRST_ALLOCATABLE_BLOCK {
+    if header.self_block < FIRST_TREE_PAGE_BLOCK || header.self_block == RESERVED_GENESIS_DATA_BLOCK {
         return Err("B+ tree page self_block overlaps reserved volume blocks".into());
     }
     if header.reserved.iter().any(|byte| *byte != 0) {
@@ -233,7 +239,7 @@ fn make_header(
     prev_leaf: u64,
     next_leaf: u64,
 ) -> io::Result<BTreePageHeader> {
-    if self_block < FIRST_ALLOCATABLE_BLOCK {
+    if self_block < FIRST_TREE_PAGE_BLOCK || self_block == RESERVED_GENESIS_DATA_BLOCK {
         return Err(invalid_input("B+ tree page block overlaps reserved volume blocks"));
     }
     let item_count = u16::try_from(item_count)
@@ -330,7 +336,10 @@ pub fn pack_internal_node_page(
     let mut previous = None;
     let mut payload = Vec::with_capacity(entries.len() * 32);
     for entry in entries {
-        if entry.key_min == 0 || entry.child_block < FIRST_ALLOCATABLE_BLOCK {
+        if entry.key_min == 0
+            || entry.child_block < FIRST_TREE_PAGE_BLOCK
+            || entry.child_block == RESERVED_GENESIS_DATA_BLOCK
+        {
             return Err(invalid_input("Internal routing entry has invalid key or child block"));
         }
         if previous.is_some_and(|value| entry.key_min <= value) {
@@ -782,14 +791,31 @@ mod tests {
     }
 
     #[test]
-    fn allocator_rejects_reserved_and_duplicate_free_blocks() {
+    fn allocator_reclaims_genesis_tree_pages_but_not_genesis_data() {
         let mut allocator = DynamicBlockAllocator::new(32, 6);
         allocator.free_block(2);
+        allocator.free_block(5);
         let first = allocator.alloc_block().unwrap();
-        assert_eq!(first, 6);
+        assert_eq!(first, 2);
         allocator.free_block(first);
         allocator.free_block(first);
         assert_eq!(allocator.alloc_block().unwrap(), first);
+        assert_eq!(allocator.alloc_block().unwrap(), 6);
+    }
+
+    #[test]
+    fn reserved_genesis_tree_roots_are_readable() {
+        let mut image = empty_image(32);
+        let (active, _) = pack_stalk_leaf_page(2, 1, 0, 0, &[]).unwrap();
+        let (quarantine, _) = pack_stalk_leaf_page(3, 1, 0, 0, &[]).unwrap();
+        let (rag, _) = pack_rag_leaf_page(4, 1, 0, 0, &[]).unwrap();
+        image[2 * BLOCK_SIZE..3 * BLOCK_SIZE].copy_from_slice(&active);
+        image[3 * BLOCK_SIZE..4 * BLOCK_SIZE].copy_from_slice(&quarantine);
+        image[4 * BLOCK_SIZE..5 * BLOCK_SIZE].copy_from_slice(&rag);
+
+        assert!(read_all_stalks_from_btree(&image, 2, 32).unwrap().0.is_empty());
+        assert!(read_all_stalks_from_btree(&image, 3, 32).unwrap().0.is_empty());
+        assert!(read_all_rag_edges_from_btree(&image, 4, 32).unwrap().0.is_empty());
     }
 
     #[test]

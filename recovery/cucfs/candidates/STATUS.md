@@ -190,3 +190,21 @@ New integration sources are present under `implementation/cucfs-v2.1/src/`:
 - `policy.rs`: newly authored structural policy evaluator; no shell execution.
 
 The isolated harness compiles layout, B+ tree, and policy together. Latest observed CI passed source parsing and all 16 unit tests. The ingest file is syntax-parsed only and has not been type-checked against the full module graph. No filesystem image, corruption, crash, or round-trip end-to-end validation has been completed.
+
+### Genesis formatter integration
+
+A new formatter is present at `implementation/cucfs-v2.1/src/mkfs.rs`. It writes a genesis image through a same-directory temporary file and rename, validates volume geometry/configuration, rejects symlink targets, and requires explicit overwrite permission.
+
+The B+ tree now matches the genesis layout: roots at blocks 2-4 are readable and reclaimable, block 5 is reserved for genesis payload, and fresh allocation starts at block 6. The isolated harness exercises formatted genesis volumes and the fixed roots.
+
+Latest observed CI on the formatter implementation passed parsing and **25 tests (0 failures)**. A follow-up cleanup commit is pending its own run. Fsck/extract integration and real-volume safety validation remain outstanding.
+
+### Fsck and extraction integration
+
+Newly authored operational modules are present at `implementation/cucfs-v2.1/src/fsck.rs` and `src/extract.rs`.
+
+- Fsck maps read-only unless explicit repair is requested; repair only reconciles superblock replicas and does not reconstruct damaged data/pages.
+- Extraction validates tree/payload integrity, rejects unsafe traversal and symlinked output components, preserves quarantine-relative paths, and never overwrites an existing destination.
+- Compression frames now encode both original and compressed byte lengths and require zero block padding.
+
+The isolated harness compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract together. Latest CI passed **36 unit tests and 1 end-to-end format → ingest → fsck → extract integration test**. CLI/FUSE, dependency pinning, concurrency, crash, fuzz, and broad corruption-recovery gates remain.

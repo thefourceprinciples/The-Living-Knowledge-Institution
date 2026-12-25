@@ -160,3 +160,21 @@ A new integration implementation was added at `implementation/cucfs-v2.1/src/btr
 The recovered layout candidate has a structural contradiction: `RagEdgeV2` is asserted and consumed as 64 bytes, but its `repr(C)` field ordering produces 72 bytes because the reserved 4-byte field follows an 8-byte-aligned timestamp. The new integration copy reorders the explicit reserved bytes before the timestamp, yielding the 64-byte layout required by the 64-byte B+ tree slot and the 48-byte digest-input boundary. The archived candidate is not changed. This is an integration-format decision that must be reviewed before any production format is frozen.
 
 The isolated harness now compiles `layout.rs`, `btree.rs`, and `policy.rs` together. Latest observed CI: Rust parsing passed and 16 unit tests passed (0 failures). Ingest is syntax-parsed only; the complete module graph is not type-checked. No real volume images, fuzz tests, crash tests, or recovery tests have been run.
+
+## 14. Genesis volume layout and mkfs integration
+
+The recovered mkfs candidate formats the initial roots at blocks 2, 3, and 4, reserves block 5 for the genesis payload, and sets the fresh-allocation high-water mark to block 6. The prior B+ tree integration rejected all page blocks below 6, which would have made every freshly formatted image unreadable. The B+ tree integration now explicitly accepts tree pages in blocks 2-4, reserves block 5, starts fresh allocation at 6, and permits reclaimed root pages 2-4 to re-enter the allocator after copy-on-write replacement.
+
+A new formatter at `implementation/cucfs-v2.1/src/mkfs.rs` writes the genesis image to a same-directory temporary file, syncs it, and renames it into place. It validates block alignment and configuration values, rejects symlink targets, and requires an explicit overwrite option for an existing regular file. The integration harness verifies a formatted image by reading all three genesis roots and checking the superblock/root digest relationship.
+
+Latest observed CI on the formatter implementation passed Rust parsing and 25 unit tests. A follow-up cleanup commit remains to be confirmed. Fsck/extract are not yet integrated; no actual fsck repair or extraction workflow has been tested.
+
+## 15. Fsck, extraction, and extent framing integration
+
+A newly authored `src/fsck.rs` now uses a read-only memory map when repair is disabled and a writable map only for explicit repair. It validates primary/backup superblocks and their generation chain, verifies the active root digest, traverses all three B+ trees, audits records and payload extents, and checks RAG edge endpoints/resonance. Its repair scope is limited to mirroring a valid superblock; it does not reconstruct damaged B+ tree pages or payload data.
+
+A newly authored `src/extract.rs` validates superblock and tree integrity, validates active/quarantine state, checks payload digests, rejects traversal and symlinked output paths, preserves relative paths under a quarantine directory, and refuses to overwrite existing files. It stages each output file and publishes it through a same-directory hard link. This avoids replacing an existing destination, though directory-component checks are not a race-proof openat/O_NOFOLLOW design against a concurrent hostile writer.
+
+Compression framing was updated because the extent stores block_count and original byte_length but no compressed byte length. LZ4 and Zstandard payloads now carry an explicit original-length and compressed-length prefix. Decoding checks both lengths and verifies zero-filled block padding. Uncompressed extents likewise require zero padding after the declared payload.
+
+The integration harness now compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract together. Latest successful CI: source parsing passed, **36 unit tests passed**, and the end-to-end format → ingest → fsck → extract test passed. This is not a full CLI/FUSE crate build or production safety validation.
