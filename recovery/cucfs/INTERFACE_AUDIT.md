@@ -168,3 +168,13 @@ The recovered mkfs candidate formats the initial roots at blocks 2, 3, and 4, re
 A new formatter at `implementation/cucfs-v2.1/src/mkfs.rs` writes the genesis image to a same-directory temporary file, syncs it, and renames it into place. It validates block alignment and configuration values, rejects symlink targets, and requires an explicit overwrite option for an existing regular file. The integration harness verifies a formatted image by reading all three genesis roots and checking the superblock/root digest relationship.
 
 Latest observed CI on the formatter implementation passed Rust parsing and 25 unit tests. A follow-up cleanup commit remains to be confirmed. Fsck/extract are not yet integrated; no actual fsck repair or extraction workflow has been tested.
+
+## 15. Fsck, extraction, and extent framing integration
+
+A newly authored `src/fsck.rs` now uses a read-only memory map when repair is disabled and a writable map only for explicit repair. It validates primary/backup superblocks and their generation chain, verifies the active root digest, traverses all three B+ trees, audits records and payload extents, and checks RAG edge endpoints/resonance. Its repair scope is limited to mirroring a valid superblock; it does not reconstruct damaged B+ tree pages or payload data.
+
+A newly authored `src/extract.rs` validates superblock and tree integrity, validates active/quarantine state, checks payload digests, rejects traversal and symlinked output paths, preserves relative paths under a quarantine directory, and refuses to overwrite existing files. It stages each output file and publishes it through a same-directory hard link. This avoids replacing an existing destination, though directory-component checks are not a race-proof openat/O_NOFOLLOW design against a concurrent hostile writer.
+
+Compression framing was updated because the extent stores block_count and original byte_length but no compressed byte length. LZ4 and Zstandard payloads now carry an explicit original-length and compressed-length prefix. Decoding checks both lengths and verifies zero-filled block padding. Uncompressed extents likewise require zero padding after the declared payload.
+
+The integration harness now compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract together. Latest successful CI: source parsing passed, **36 unit tests passed**, and the end-to-end format → ingest → fsck → extract test passed. This is not a full CLI/FUSE crate build or production safety validation.
