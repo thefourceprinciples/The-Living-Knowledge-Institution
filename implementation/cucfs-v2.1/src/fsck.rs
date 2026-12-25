@@ -574,4 +574,68 @@ mod tests {
         assert!(!verify_volume(&opts).unwrap());
         std::fs::remove_file(target).unwrap();
     }
+
+    #[test]
+    fn read_only_fsck_does_not_modify_a_volume_with_a_corrupt_primary() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut file = OpenOptions::new().read(true).write(true).open(&target).unwrap();
+        file.seek(SeekFrom::Start(BLOCK_SIZE as u64 + 100)).unwrap();
+        file.write_all(b"X").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+
+        assert_eq!(after, before, "read-only fsck must not change any image byte");
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn invalid_backup_superblock_is_repaired_from_primary() {
+        let target = temp_target();
+        make_volume(&target);
+        let length = std::fs::metadata(&target).unwrap().len();
+        let mut file = OpenOptions::new().read(true).write(true).open(&target).unwrap();
+        file.seek(SeekFrom::Start(length - BLOCK_SIZE as u64 + 100)).unwrap();
+        file.write_all(b"X").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
+        let opts = FsckOptions { target: &target, repair: true, verbose: false };
+        assert!(verify_volume(&opts).unwrap());
+
+        let image = std::fs::read(&target).unwrap();
+        let primary = &image[BLOCK_SIZE..2 * BLOCK_SIZE];
+        let backup_start = image.len() - BLOCK_SIZE;
+        let backup = &image[backup_start..];
+        assert_eq!(primary, backup);
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn repair_fails_closed_when_both_superblocks_are_invalid() {
+        let target = temp_target();
+        make_volume(&target);
+        let length = std::fs::metadata(&target).unwrap().len();
+        let mut file = OpenOptions::new().read(true).write(true).open(&target).unwrap();
+        file.seek(SeekFrom::Start(BLOCK_SIZE as u64 + 100)).unwrap();
+        file.write_all(b"P").unwrap();
+        file.seek(SeekFrom::Start(length - BLOCK_SIZE as u64 + 100)).unwrap();
+        file.write_all(b"B").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: true, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        let after = std::fs::read(&target).unwrap();
+
+        assert_eq!(after, before, "fsck must not modify a volume when neither superblock is valid");
+        std::fs::remove_file(target).unwrap();
+    }
+
 }
