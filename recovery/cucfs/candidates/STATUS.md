@@ -166,3 +166,11 @@ The full v2.1 transcript was searched again for complete ingest submissions and 
 These are useful corroborating fragments, not a complete source file. They remain fragments; no stitching or inferred code was added.
 
 **Final recovery status:** v2.0 has a separate complete historical ingest candidate (still uncompiled and requiring review). v2.1 remains incomplete. To proceed with v2.1, either explicitly authorize a newly authored implementation with separate provenance, or leave the historical recovery incomplete. No v2.1 implementation was created during this recovery pass.
+
+### Authorized new v2.1 ingest implementation
+
+The steward authorized a new implementation after the final historical recovery search. The new code is stored separately at `implementation/cucfs-v2.1/src/ingest.rs`, with provenance and integration limits in `implementation/cucfs-v2.1/INGEST_IMPLEMENTATION_NOTES.md`. It is not historical source and does not modify or replace the recovered fragments.
+
+A parser-only GitHub Actions workflow has been added. The initial run attempted to check out an earlier branch SHA after the branch had advanced and failed during checkout, before Rust installation or source parsing. A new run for the latest branch head is pending. No compiler/type-check, Cargo tests, runtime tests, or filesystem safety tests have been completed.
+
+The historical candidate set remains distinct from this implementation. The implementation must not be wired into the executable candidate crate until the policy module is repaired, the B+ tree reader is hardened, and the integration/test gates in the implementation notes pass.
