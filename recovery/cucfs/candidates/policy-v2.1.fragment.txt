@@ -1,0 +1,293 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use crate::compression::is_precompressed_magic;
+
+pub const POLICY_FILENAME: &str = ".cucfs_policy.json";
+
+#[derive(Clone, Debug)]
+pub struct DomainPolicy {
+    pub policy_name: String,
+    pub evaluator: String,
+    pub drift_gate_max: f32,
+    pub required_keys: Vec<String>,
+    pub min_bytes: usize,
+    pub auto_lock_on_pass: bool,
+    pub linter_cmd: Option<String>,
+}
+
+impl DomainPolicy {
+    pub fn with_default_drift(default_drift_max: f32) -> Self {
+        Self {
+            policy_name: "default-universal".to_string(),
+            evaluator: "auto".to_string(),
+            drift_gate_max: default_drift_max,
+            required_keys: Vec::new(),
+            min_bytes: 1,
+            auto_lock_on_pass: false,
+            linter_cmd: None,
+        }
+    }
+
+    /// Zero-dependency parser for `.cucfs_policy.json`
+    pub fn from_json_str(raw: &str, fallback_drift: f32) -> Self {
+        let mut pol = Self::with_default_drift(fallback_drift);
+
+        if let Some(v) = extract_json_string(raw, "policy_id") {
+            pol.policy_name = v;
+        }
+        if let Some(v) = extract_json_string(raw, "evaluator") {
+            pol.evaluator = v;
+        }
+        if let Some(v) = extract_json_f32(raw, "drift_gate_max") {
+            pol.drift_gate_max = v;
+        }
+        if let Some(v) = extract_json_usize(raw, "min_bytes") {
+            pol.min_bytes = v;
+        }
+        if let Some(v) = extract_json_bool(raw, "auto_lock_on_pass") {
+            pol.auto_lock_on_pass = v;
+        }
+        if let Some(v) = extract_json_string(raw, "linter_cmd") {
+            if !v.is_empty() {
+                pol.linter_cmd = Some(v);
+            }
+        }
+        if let Some(keys) = extract_json_string_array(raw, "required_json_keys") {
+            pol.required_keys = keys;
+        }
+
+        pol
+    }
+}
+
+/// Walk upward from `file_path`'s directory up to `root_bound` looking for `.cucfs_policy.json`
+pub fn resolve_policy_for_path(
+    file_path: &Path,
+    root_bound: &Path,
+    volume_drift_max: f32,
+) -> DomainPolicy {
+    let mut cursor = if file_path.is_dir() {
+        Some(file_path)
+    } else {
+        file_path.parent()
+    };
+
+    while let Some(dir) = cursor {
+        let candidate = dir.join(POLICY_FILENAME);
+        if candidate.is_file() {
+            if let Ok(content) = fs::read_to_string(&candidate) {
+                return DomainPolicy::from_json_str(&content, volume_drift_max);
+            }
+        }
+        if dir == root_bound {
+            break;
+        }
+        cursor = dir.parent();
+    }
+
+    DomainPolicy::with_default_drift(volume_drift_max)
+}
+
+#[derive(Clone, Debug)]
+pub struct EvaluationOutcome {
+    pub scores: (f32, f32, f32, f32),
+    pub drift_d: f32,
+    pub runes: [i8; 32],
+    pub payload_blake3: [u8; 32],
+    pub diagnostic: String,
+}
+
+pub trait CoherenceEvaluator {
+    fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome;
+}
+
+pub struct JsonStructureEvaluator;
+
+impl CoherenceEvaluator for JsonStructureEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t.trim(),
+            Err(_) => {
+                return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in JSON");
+            }
+        };
+
+        let valid_enclosure = (text.starts_with('{') && text.ends_with('}'))
+            || (text.starts_with('[') && text.ends_with(']'));
+        let balanced = check_balanced_delimiters(text);
+
+        if !valid_enclosure || !balanced || text.len() < policy.min_bytes {
+            return build_outcome(
+                (0.65, 0.55, 1.0, 0.85),
+                0.310,
+                digest,
+                "Malformed JSON enclosure or unbalanced braces",
+            );
+        }
+
+        let mut missing_keys = Vec::new();
+        for key in &policy.required_keys {
+            let needle = format!("\"{}\"", key);
+            if !text.contains(&needle) {
+                missing_keys.push(key.as_str());
+            }
+        }
+
+        if !missing_keys.is_empty() {
+            let penalty = (missing_keys.len() as f32) * 0.15;
+            let score_x = (1.0 - penalty).max(0.40);
+            let drift = (0.18 + penalty * 0.5).min(1.0);
+            return build_outcome(
+                (0.95, 0.90, 1.0, score_x),
+                drift,
+                digest,
+                &format!("Missing required JSON keys: {:?}", missing_keys),
+            );
+        }
+
+        build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "JSON schema & structure verified")
+    }
+}
+
+pub struct MediaAssetEvaluator;
+
+impl CoherenceEvaluator for MediaAssetEvaluator {
+    fn evaluate(&self, uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        if payload.len() < policy.min_bytes.max(16) {
+            return build_outcome((0.45, 0.50, 1.0, 0.75), 0.420, digest, "Truncated media/asset header");
+        }
+
+        let lower = uri.to_ascii_lowercase();
+        let header_ok = is_precompressed_magic(payload)
+            || payload.starts_with(b"DDS ")
+            || payload.starts_with(b"RIFF")
+            || payload.starts_with(b"OggS")
+            || lower.ends_with(".pak")
+            || lower.ends_with(".nca");
+
+        if !header_ok {
+            return build_outcome(
+                (0.60, 0.70, 1.0, 0.80),
+                0.280,
+                digest,
+                "Unrecognized or corrupted media magic signature",
+            );
+        }
+
+        let tail = &payload[payload.len().saturating_sub(64)..];
+        if tail.iter().all(|&b| b == 0) && payload.len() > 4096 {
+            return build_outcome(
+                (0.75, 0.72, 1.0, 0.85),
+                0.210,
+                digest,
+                "Suspected incomplete render (all-zero trailing block)",
+            );
+        }
+
+        build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Media magic header & bounds verified")
+    }
+}
+
+pub struct CsvTabularEvaluator;
+
+impl CoherenceEvaluator for CsvTabularEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], _policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t,
+            Err(_) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Non-UTF8 bytes in CSV"),
+        };
+
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+        let header = match lines.next() {
+            Some(h) => h,
+            None => return build_outcome((0.50, 0.50, 1.0, 0.80), 0.400, digest, "Empty CSV file"),
+        };
+
+        let expected_cols = header.split(',').count();
+        if expected_cols < 2 {
+            return build_outcome((0.65, 0.70, 1.0, 0.80), 0.260, digest, "CSV missing comma delimiters");
+        }
+
+        let mut bad_rows = 0usize;
+        let mut total_rows = 0usize;
+        for row in lines {
+            total_rows += 1;
+            if row.split(',').count() != expected_cols {
+                bad_rows += 1;
+            }
+        }
+
+        if bad_rows > 0 {
+            let err_ratio = (bad_rows as f32) / (total_rows.max(1) as f32);
+            let drift = (0.16 + err_ratio * 0.5).min(1.0);
+            return build_outcome(
+                (0.80, 0.70, 1.0, 0.75),
+                drift,
+                digest,
+                &format!("CSV column mismatch in {}/{} rows", bad_rows, total_rows),
+            );
+        }
+
+        build_outcome((1.00, 0.99, 1.00, 1.00), 0.010, digest, "CSV column schema verified")
+    }
+}
+
+pub struct CodeSyntaxEvaluator;
+
+impl CoherenceEvaluator for CodeSyntaxEvaluator {
+    fn evaluate(&self, _uri: &str, payload: &[u8], _policy: &DomainPolicy) -> EvaluationOutcome {
+        let digest = *blake3::hash(payload).as_bytes();
+        let text = match std::str::from_utf8(payload) {
+            Ok(t) => t,
+            Err(_) => return build_outcome((0.40, 0.50, 1.0, 0.80), 0.450, digest, "Invalid UTF-8 in source"),
+        };
+
+        if text.contains("<<<<<<< ") || text.contains("=======\n") || text.contains(">>>>>>> ") {
+            return build_outcome(
+                (0.50, 0.60, 1.0, 0.50),
+                0.480,
+                digest,
+                "Unresolved Git merge conflict markers detected",
+            );
+        }
+
+        if !check_balanced_delimiters(text) {
+            return build_outcome(
+                (0.85, 0.75, 1.0, 0.75),
+                0.195,
+                digest,
+                "Unbalanced braces/parentheses in code file",
+            );
+        }
+
+        build_outcome((1.00, 0.98, 1.00, 1.00), 0.020, digest, "Source syntax & delimiter balance verified")
+    }
+}
+
+pub fn evaluate_with_policy(uri: &str, payload: &[u8], policy: &DomainPolicy) -> EvaluationOutcome {
+    let lower = uri.to_ascii_lowercase();
+    let mode = if policy.evaluator == "auto" {
+        if lower.ends_with(".json") {
+            "json_schema"
+        } else if lower.ends_with(".csv") {
+            "csv_tabular"
+        } else if lower.ends_with(".rs") || lower.ends_with(".py") || lower.ends_with(".js") || lower.ends_with(".ts") {
+            "code_syntax"
+        } else if lower.ends_with(".mp4") || lower.ends_with(".mkv") || lower.ends_with(".png") || lower.ends_with(".pak") || lower.ends_with(".dds") {
+            "media_header"
+        } else {
+            "generic"
+        }
+    } else {
+        policy.evaluator.as_str()
+    };
+
+    let mut outcome = match mode {
+        "json_schema" => JsonStructureEvaluator.evaluate(uri, payload, policy),
+        "media_header" => MediaAssetEvaluator.evaluate(uri, payload, policy),
+        "csv_tabular" => CsvTabularEvaluator.evaluate(uri, payload, policy),

@@ -1,0 +1,97 @@
+# Core module reconstruction — phase 1
+
+**Status:** two complete source candidates recovered; policy module remains an incomplete fragment.  
+**Canonical status:** none. These are review candidates, not a release-ready crate.
+
+## Candidate files
+
+| Candidate | Origin | Source state | Promotion decision |
+|---|---|---|---|
+| `layout-v2.rs.candidate` | v2 development record, section `src/layout.rs` | Complete fenced source block, 153 lines | Retain as v2 layout candidate; compare with v2.1 before freezing |
+| `btree-v2.rs.candidate` | v2 development record, standalone B+ tree code block 33 | Complete fenced source block, 215 lines | Retain as v2 B+ tree candidate; compare with v2.1 tree implementation |
+| `policy-v2.1.fragment.txt` | v2.1 development record, fenced code block 4 | 294 lines but truncated mid-`match` expression | Do not compile or promote |
+
+## Important findings
+
+### Layout
+
+The v2 source gives explicit `#[repr(C)]` structures and compile-time size assertions for:
+- 4096-byte `SuperblockV2`
+- 24-byte `ExtentRun`
+- 256-byte `StalkRecordV2`
+- 64-byte `RagEdgeV2`
+
+The source describes a fixed 4 KiB block size and BLAKE3 checksums. This is a recoverable v2 layout snapshot, not yet the v2.1 canonical format. Endianness, alignment portability, reserved-byte validation, and format-version migration still require explicit tests/specification.
+
+### B+ tree
+
+The v2 B+ tree block is syntactically complete as a source excerpt and defines internal routing entries, page headers, leaf structures, write/read helpers, and page verification. It depends on the v2 layout types and bytemuck/BLAKE3.
+
+It must not be paired automatically with v2.1 ingestion: the later transcript describes expanded tree publication and may change page/root assumptions. The v2.1 bootstrap-script rendition is transcript-escaped and must be reconstructed independently.
+
+### Policy
+
+The v2.1 policy source block ends in the middle of the evaluator dispatch. The separate earlier policy block also ends mid-function. Neither is a complete module. The fragment is retained as evidence only.
+
+The policy implementation also needs design corrections before promotion:
+- Replace ad-hoc JSON key scanning with a real JSON parser and JSON Schema Draft 2020-12 validation.
+- Replace comma splitting with a standards-compliant CSV parser.
+- Replace delimiter heuristics with language-specific parsers/compilers.
+- Resolve policy paths only after canonicalizing and proving containment beneath the configured root.
+- Treat failure to launch a configured validator as failure, and do not execute untrusted shell command strings.
+
+## Compatibility gates before crate assembly
+
+1. Compare every v2.1 layout definition against the v2 candidate field-by-field.
+2. Compare v2 and v2.1 B+ tree page headers, routing entry layouts, node capacities, root semantics, and checksum ranges.
+3. Reconstruct the complete v2.1 policy module from independently complete source submissions; do not infer missing tail code.
+4. Recover matching v2.1 `ingest.rs`, `fsck.rs`, and `main.rs` revisions.
+5. Add byte-level golden fixtures and compile-time size tests.
+6. Add corruption, bounds, read-only verification, interrupted-commit, and recovery tests.
+7. Create `Cargo.toml` only after the module API and dependency set are reconciled.
+
+## Verification performed
+
+- Source blocks were fetched from the preserved historical records and copied without semantic edits into candidate files.
+- Candidate line counts and block boundaries were checked.
+- No Rust compiler or Cargo test suite was run.
+- No candidate is claimed to compile or pass tests.
+
+
+## Phase 2 — v2.1 layout and B+ tree recovery
+
+Two additional v2.1 sources were recovered from the generated setup script's here-documents:
+
+- `layout-v2.1.rs.candidate` — complete `src/layout.rs` here-doc, 142 lines.
+- `btree-v2.1.rs.candidate` — complete `src/btree.rs` here-doc, 772 lines after reversing transcript-added Markdown escapes on punctuation. The underlying code was not semantically rewritten.
+
+### Compatibility result: layout
+
+The v2 and v2.1 layout modules are structurally identical after removing comments and whitespace. The v2.1 version omits explanatory comments and has fewer lines, but the normalized Rust tokens match. This supports treating the v2 layout as the same format revision represented in v2.1; it does not by itself prove portability or correctness.
+
+### B+ tree result
+
+The v2.1 B+ tree is a substantially expanded implementation candidate compared with the shorter v2 excerpt. It includes a dynamic block allocator, B+ tree page creation/verification, hierarchy construction, and traversal/readback routines. The recovered here-doc is mechanically de-escaped because the transcript escaped Rust punctuation for Markdown display. That normalization is recorded and must be reviewed before compilation.
+
+### Remaining policy blocker
+
+The policy module is not present as a complete clean here-doc in the recovered setup script. The visible standalone policy blocks end mid-function. The policy candidate remains incomplete; no missing code has been invented.
+
+### Next gates
+
+1. Review the mechanically de-escaped v2.1 B+ tree for transcript damage and compare it against the ingestion and daemon call sites.
+2. Recover the complete policy module from any additional source submission; otherwise record it as a reconstruction task requiring a new implementation, not source recovery.
+3. Recover the matching v2.1 `compression.rs`, `mkfs.rs`, `fsck.rs`, `ingest.rs`, `extract.rs`, and `main.rs` here-docs.
+4. Build a Cargo workspace only after all module APIs are reconciled.
+5. Add golden layout tests and fault-injection recovery tests before treating the filesystem as safe for real data.
+
+No compiler or test execution was performed in this phase.
+
+
+### Transcript cleanup note
+
+The v2.1 B+ tree here-doc contained one transcript-inserted Markdown fence and the phrase `Use code with caution.` inside a Rust error-construction expression. Those 29 transcript-only characters were removed; the Rust expression itself was retained. A post-write fetch confirmed that the candidate no longer contains that marker or Markdown fences. This is a mechanical transcript cleanup, not a compile verification.
+
+### Source completeness boundary
+
+The v2.1 setup script contains complete here-docs for `layout.rs` and `btree.rs`, but not a complete set of all required modules. The policy material remains separate and truncated; matching complete here-docs for compression, mkfs, fsck, ingest, extract, and main were not all recoverable from that setup-script section. Those modules must be sourced from their own complete submissions or reimplemented transparently as new code with new provenance.
