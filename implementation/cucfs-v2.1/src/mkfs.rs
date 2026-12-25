@@ -78,8 +78,7 @@ fn build_genesis(
     label: &str,
     volume_uuid: Uuid,
     now_ns: u64,
-    free_blocks: u64,
-) -> io::Result<(StalkRecordV2, [u8; BLOCK_SIZE], [u8; 32])> {
+) -> io::Result<(StalkRecordV2, [u8; BLOCK_SIZE])> {
     let genesis_text = format!(
         "CUCFS_V2_GENESIS|UUID={}|LABEL={}|EPOCH=1|C=1.0000\n",
         volume_uuid, label
@@ -125,8 +124,7 @@ fn build_genesis(
     };
     record.record_blake3 = record.compute_mac();
 
-    let _ = free_blocks;
-    Ok((record, data_page, *blake3::hash(genesis_bytes).as_bytes()))
+    Ok((record, data_page))
 }
 
 pub fn format_volume(opts: &MkfsOptions<'_>) -> io::Result<()> {
@@ -172,8 +170,7 @@ pub fn format_volume(opts: &MkfsOptions<'_>) -> io::Result<()> {
     let volume_uuid = Uuid::new_v4();
     let backup_block = total_blocks - 1;
     let free_blocks = backup_block - 6;
-    let (genesis_record, genesis_data, genesis_digest) =
-        build_genesis(opts.label, volume_uuid, now_ns, free_blocks)?;
+    let (genesis_record, genesis_data) = build_genesis(opts.label, volume_uuid, now_ns)?;
 
     // The initial roots occupy fixed metadata blocks 2, 3, and 4.
     let (active_page, active_root_digest) =
@@ -244,7 +241,6 @@ pub fn format_volume(opts: &MkfsOptions<'_>) -> io::Result<()> {
         "Genesis active-root digest: {}",
         blake3::Hash::from(active_root_digest).to_hex()
     );
-    let _ = genesis_digest;
     Ok(())
 }
 
