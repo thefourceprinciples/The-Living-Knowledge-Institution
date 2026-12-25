@@ -8,15 +8,15 @@ use std::path::Path;
 
 use memmap2::MmapMut;
 
-use crate::btree::{read\_all\_rag\_edges\_from\_btree, read\_all\_stalks\_from\_btree};
+use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
 
-use crate::compression::decompress\_slab;
+use crate::compression::decompress_slab;
 
 use crate::layout::{
 
-RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK\_SIZE, EDGE\_ACTIVE, STALK\_DIRECTORY,
+RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, STALK_DIRECTORY,
 
-STALK\_QUARANTINED,
+STALK_QUARANTINED,
 
 };
 
@@ -30,13 +30,13 @@ pub verbose: bool,
 
 }
 
-fn compute\_rune\_resonance(a: &[i8; 32], b: &[i8; 32]) -> (f32, u16) {
+fn compute_rune_resonance(a: &[i8; 32], b: &[i8; 32]) -> (f32, u16) {
 
 let mut dot: i32 = 0;
 
-let mut norm\_a\_sq: i32 = 0;
+let mut norm_a_sq: i32 = 0;
 
-let mut norm\_b\_sq: i32 = 0;
+let mut norm_b_sq: i32 = 0;
 
 let mut shared: u16 = 0;
 
@@ -48,9 +48,9 @@ let vb = b[i] as i32;
 
 dot += va * vb;
 
-norm\_a\_sq += va * va;
+norm_a_sq += va * va;
 
-norm\_b\_sq += vb * vb;
+norm_b_sq += vb * vb;
 
 if va != 0 && va == vb {
 
@@ -60,37 +60,37 @@ shared += 1;
 
 }
 
-if norm\_a\_sq == 0 || norm\_b\_sq == 0 {
+if norm_a_sq == 0 || norm_b_sq == 0 {
 
 return (0.0, 0);
 
 }
 
-let denom = (norm\_a\_sq as f32).sqrt() * (norm\_b\_sq as f32).sqrt();
+let denom = (norm_a_sq as f32).sqrt() * (norm_b_sq as f32).sqrt();
 
 ((dot as f32) / denom, shared)
 
 }
 
-fn verify\_rag\_edge\_mac(edge: &RagEdgeV2) -> bool {
+fn verify_rag_edge_mac(edge: &RagEdgeV2) -> bool {
 
-let raw = bytemuck::bytes\_of(edge);
+let raw = bytemuck::bytes_of(edge);
 
 let computed = blake3::hash(&raw[..0x30]);
 
-edge.edge\_blake3\_128 == computed.as\_bytes()[..16]
+edge.edge_blake3_128 == computed.as_bytes()[..16]
 
 }
 
-pub fn verify\_volume(opts: &FsckOptions<'\_>) -> io::Result {
+pub fn verify_volume(opts: &FsckOptions<'_>) -> io::Result {
 
 let file = OpenOptions::new().read(true).write(opts.repair).open(opts.target)?;
 
-let mut mmap = unsafe { MmapMut::map\_mut(&file)? };
+let mut mmap = unsafe { MmapMut::map_mut(&file)? };
 
-let disk\_len = mmap.len();
+let disk_len = mmap.len();
 
-if disk\_len < BLOCK\_SIZE * 16 {
+if disk_len < BLOCK_SIZE * 16 {
 
 eprintln!("[FATAL] Target smaller than minimum 16-block CUCFS v2 geometry.");
 
@@ -98,29 +98,29 @@ return Ok(false);
 
 }
 
-let total\_disk\_blocks = (disk\_len / BLOCK\_SIZE) as u64;
+let total_disk_blocks = (disk_len / BLOCK_SIZE) as u64;
 
-let last\_block\_offset = ((total\_disk\_blocks - 1) as usize) * BLOCK\_SIZE;
+let last_block_offset = ((total_disk_blocks - 1) as usize) * BLOCK_SIZE;
 
 let mut errors: Vec = Vec::new();
 
 let mut warnings: Vec = Vec::new();
 
-let sb0: SuperblockV2 = *bytemuck::from\_bytes(&mmap[BLOCK\_SIZE..BLOCK\_SIZE * 2]);
+let sb0: SuperblockV2 = *bytemuck::from_bytes(&mmap[BLOCK_SIZE..BLOCK_SIZE * 2]);
 
 let sb1: SuperblockV2 =
 
-*bytemuck::from\_bytes(&mmap[last\_block\_offset..last\_block\_offset + BLOCK\_SIZE]);
+*bytemuck::from_bytes(&mmap[last_block_offset..last_block_offset + BLOCK_SIZE]);
 
-let sb0\_ok = sb0.verify\_mac();
+let sb0_ok = sb0.verify_mac();
 
-let sb1\_ok = sb1.verify\_mac();
+let sb1_ok = sb1.verify_mac();
 
-let sb: SuperblockV2 = match (sb0\_ok, sb1\_ok) {
+let sb: SuperblockV2 = match (sb0_ok, sb1_ok) {
 
 (false, false) => {
 
-eprintln!("[FATAL] Both Primary (SB\_0) and Backup (SB\_1) Superblocks failed BLAKE3 MAC!");
+eprintln!("[FATAL] Both Primary (SB_0) and Backup (SB_1) Superblocks failed BLAKE3 MAC!");
 
 return Ok(false);
 
@@ -128,15 +128,15 @@ return Ok(false);
 
 (false, true) => {
 
-warnings.push("Primary Superblock SB\_0 failed BLAKE3 check; recovered from SB\_1.".into());
+warnings.push("Primary Superblock SB_0 failed BLAKE3 check; recovered from SB_1.".into());
 
 if opts.repair {
 
-mmap[BLOCK\_SIZE..BLOCK\_SIZE * 2].copy\_from\_slice(bytemuck::bytes\_of(&sb1));
+mmap[BLOCK_SIZE..BLOCK_SIZE * 2].copy_from_slice(bytemuck::bytes_of(&sb1));
 
 mmap.flush()?;
 
-println!("[REPAIR] Restored SB\_0 from verified Backup Superblock SB\_1.");
+println!("[REPAIR] Restored SB_0 from verified Backup Superblock SB_1.");
 
 }
 
@@ -146,17 +146,17 @@ sb1
 
 (true, false) => {
 
-warnings.push("Backup Superblock SB\_1 failed BLAKE3 check.".into());
+warnings.push("Backup Superblock SB_1 failed BLAKE3 check.".into());
 
-if opts.repair && sb0.total\_blocks == total\_disk\_blocks {
+if opts.repair && sb0.total_blocks == total_disk_blocks {
 
-mmap[last\_block\_offset..last\_block\_offset + BLOCK\_SIZE]
+mmap[last_block_offset..last_block_offset + BLOCK_SIZE]
 
-.copy\_from\_slice(bytemuck::bytes\_of(&sb0));
+.copy_from_slice(bytemuck::bytes_of(&sb0));
 
 mmap.flush()?;
 
-println!("[REPAIR] Mirrored verified SB\_0 onto Backup Superblock SB\_1.");
+println!("[REPAIR] Mirrored verified SB_0 onto Backup Superblock SB_1.");
 
 }
 
@@ -168,35 +168,35 @@ sb0
 
 };
 
-let label = std::str::from\_utf8(&sb.volume\_label)
+let label = std::str::from_utf8(&sb.volume_label)
 
-.unwrap\_or("INVALID")
+.unwrap_or("INVALID")
 
-.trim\_end\_matches('\0');
+.trim_end_matches('\0');
 
 println!(
 
 "Inspecting CUCFS v2.1 Volume: '{}' (Epoch={})",
 
-label, sb.generation\_epoch
+label, sb.generation_epoch
 
 );
 
-let mut stalk\_index: HashMap<u64, StalkRecordV2> = HashMap::new();
+let mut stalk_index: HashMap<u64, StalkRecordV2> = HashMap::new();
 
-let mut active\_count: u32 = 0;
+let mut active_count: u32 = 0;
 
-let mut quarantined\_count: u32 = 0;
+let mut quarantined_count: u32 = 0;
 
-let mut total\_btree\_pages: usize = 0;
+let mut total_btree_pages: usize = 0;
 
-match read\_all\_stalks\_from\_btree(&mmap, sb.active\_ledger\_root, total\_disk\_blocks) {
+match read_all_stalks_from_btree(&mmap, sb.active_ledger_root, total_disk_blocks) {
 
-Ok((active\_recs, pages, root\_mac)) => {
+Ok((active_recs, pages, root_mac)) => {
 
-total\_btree\_pages += pages.len();
+total_btree_pages += pages.len();
 
-if root\_mac != sb.merkle\_root\_blake3 {
+if root_mac != sb.merkle_root_blake3 {
 
 errors.push("Active B+ Tree Merkle root mismatch against Superblock!".into());
 
@@ -206,7 +206,7 @@ println!(
 
 " Merkle Root : [VERIFIED] {} ({} B+ tree page(s))",
 
-blake3::Hash::from(root\_mac).to\_hex(),
+blake3::Hash::from(root_mac).to_hex(),
 
 pages.len()
 
@@ -214,13 +214,13 @@ pages.len()
 
 }
 
-for rec in active\_recs {
+for rec in active_recs {
 
-active\_count += 1;
+active_count += 1;
 
-audit\_single\_stalk(&mmap, &sb, total\_disk\_blocks, &rec, false, opts.verbose, &mut errors);
+audit_single_stalk(&mmap, &sb, total_disk_blocks, &rec, false, opts.verbose, &mut errors);
 
-stalk\_index.insert(rec.stalk\_id, rec);
+stalk_index.insert(rec.stalk_id, rec);
 
 }
 
@@ -230,19 +230,19 @@ Err(e) => errors.push(format!("Active B+ Tree traversal failed: {}", e)),
 
 }
 
-match read\_all\_stalks\_from\_btree(&mmap, sb.quarantine\_root, total\_disk\_blocks) {
+match read_all_stalks_from_btree(&mmap, sb.quarantine_root, total_disk_blocks) {
 
-Ok((quar\_recs, pages, \_)) => {
+Ok((quar_recs, pages, _)) => {
 
-total\_btree\_pages += pages.len();
+total_btree_pages += pages.len();
 
-for rec in quar\_recs {
+for rec in quar_recs {
 
-quarantined\_count += 1;
+quarantined_count += 1;
 
-audit\_single\_stalk(&mmap, &sb, total\_disk\_blocks, &rec, true, opts.verbose, &mut errors);
+audit_single_stalk(&mmap, &sb, total_disk_blocks, &rec, true, opts.verbose, &mut errors);
 
-stalk\_index.insert(rec.stalk\_id, rec);
+stalk_index.insert(rec.stalk_id, rec);
 
 }
 
@@ -252,79 +252,79 @@ Err(e) => errors.push(format!("Quarantine B+ Tree traversal failed: {}", e)),
 
 }
 
-let mut valid\_edges: u32 = 0;
+let mut valid_edges: u32 = 0;
 
-let mut invalid\_edges: u32 = 0;
+let mut invalid_edges: u32 = 0;
 
-let mut seen\_pairs: HashSet<(u64, u64)> = HashSet::new();
+let mut seen_pairs: HashSet<(u64, u64)> = HashSet::new();
 
-match read\_all\_rag\_edges\_from\_btree(&mmap, sb.rag\_index\_root, total\_disk\_blocks) {
+match read_all_rag_edges_from_btree(&mmap, sb.rag_index_root, total_disk_blocks) {
 
-Ok((rag\_edges, pages)) => {
+Ok((rag_edges, pages)) => {
 
-total\_btree\_pages += pages.len();
+total_btree_pages += pages.len();
 
-for edge in rag\_edges {
+for edge in rag_edges {
 
-if edge.edge\_id == 0 || (edge.edge\_flags & EDGE\_ACTIVE) == 0 {
+if edge.edge_id == 0 || (edge.edge_flags & EDGE_ACTIVE) == 0 {
 
 continue;
 
 }
 
-let mut edge\_ok = verify\_rag\_edge\_mac(&edge) && edge.src\_stalk\_id != edge.dst\_stalk\_id;
+let mut edge_ok = verify_rag_edge_mac(&edge) && edge.src_stalk_id != edge.dst_stalk_id;
 
 let pair = (
 
-edge.src\_stalk\_id.min(edge.dst\_stalk\_id),
+edge.src_stalk_id.min(edge.dst_stalk_id),
 
-edge.src\_stalk\_id.max(edge.dst\_stalk\_id),
+edge.src_stalk_id.max(edge.dst_stalk_id),
 
 );
 
-if !seen\_pairs.insert(pair) {
+if !seen_pairs.insert(pair) {
 
-edge\_ok = false;
+edge_ok = false;
 
 }
 
 if let (Some(src), Some(dst)) = (
 
-stalk\_index.get(&edge.src\_stalk\_id),
+stalk_index.get(&edge.src_stalk_id),
 
-stalk\_index.get(&edge.dst\_stalk\_id),
+stalk_index.get(&edge.dst_stalk_id),
 
 ) {
 
-let (live\_rho, \_) =
+let (live_rho, _) =
 
-compute\_rune\_resonance(&src.rune\_stalk\_32, &dst.rune\_stalk\_32);
+compute_rune_resonance(&src.rune_stalk_32, &dst.rune_stalk_32);
 
-if (live\_rho - edge.resonance\_weight).abs() > 1e-3 {
+if (live_rho - edge.resonance_weight).abs() > 1e-3 {
 
-edge\_ok = false;
+edge_ok = false;
 
 }
 
 } else {
 
-edge\_ok = false;
+edge_ok = false;
 
 }
 
-if edge\_ok {
+if edge_ok {
 
-valid\_edges += 1;
+valid_edges += 1;
 
 } else {
 
-invalid\_edges += 1;
+invalid_edges += 1;
 
 errors.push(format!(
 
 "RAG Edge #{} failed integrity or endpoint verification.",
 
-edge.edge\_id
+edge.edge_id
 
 ));
 
@@ -338,11 +338,11 @@ Err(e) => errors.push(format!("RAG B+ Tree traversal failed: {}", e)),
 
 }
 
-println!(" B+ Tree Metadata : {} dynamic 4 KiB page(s) verified", total\_btree\_pages);
+println!(" B+ Tree Metadata : {} dynamic 4 KiB page(s) verified", total_btree_pages);
 
-println!(" Stalk Records : {} active, {} quarantined", active\_count, quarantined\_count);
+println!(" Stalk Records : {} active, {} quarantined", active_count, quarantined_count);
 
-println!(" RAG Graph Edges : {} verified, {} invalid/orphaned", valid\_edges, invalid\_edges);
+println!(" RAG Graph Edges : {} verified, {} invalid/orphaned", valid_edges, invalid_edges);
 
 for w in &warnings {
 
@@ -356,17 +356,17 @@ eprintln!("[FAIL] {}", e);
 
 }
 
-let \_ = io::stdout().flush();
+let _ = io::stdout().flush();
 
-if errors.is\_empty() {
+if errors.is_empty() {
 
-println!("\n[RESULT] fsck\_v2 PASSED");
+println!("\n[RESULT] fsck_v2 PASSED");
 
 Ok(true)
 
 } else {
 
-println!("\n[RESULT] fsck\_v2 FAILED with {} error(s).", errors.len());
+println!("\n[RESULT] fsck_v2 FAILED with {} error(s).", errors.len());
 
 Ok(false)
 
@@ -374,17 +374,17 @@ Ok(false)
 
 }
 
-fn audit\_single\_stalk(
+fn audit_single_stalk(
 
 mmap: &[u8],
 
 sb: &SuperblockV2,
 
-total\_disk\_blocks: u64,
+total_disk_blocks: u64,
 
 rec: &StalkRecordV2,
 
-is\_quarantine\_tree: bool,
+is_quarantine_tree: bool,
 
 verbose: bool,
 
@@ -392,77 +392,77 @@ errors: &mut Vec,
 
 ) {
 
-let uri = std::str::from\_utf8(&rec.name\_or\_uri)
+let uri = std::str::from_utf8(&rec.name_or_uri)
 
-.unwrap\_or("")
+.unwrap_or("")
 
-.trim\_end\_matches('\0');
+.trim_end_matches('\0');
 
-if !rec.verify\_mac() {
+if !rec.verify_mac() {
 
-errors.push(format!("Stalk #{} ('{}') failed 256-bit BLAKE3 MAC!", rec.stalk\_id, uri));
-
-}
-
-let expected\_c = rec.score\_o * rec.score\_e * rec.score\_h * rec.score\_x;
-
-if (expected\_c - rec.score\_c).abs() > 1e-4 {
-
-errors.push(format!("Stalk #{} coherence product drift", rec.stalk\_id));
+errors.push(format!("Stalk #{} ('{}') failed 256-bit BLAKE3 MAC!", rec.stalk_id, uri));
 
 }
 
-if rec.rune\_stalk\_32.iter().any(|&r| r < -1 || r > 1) {
+let expected_c = rec.score_o * rec.score_e * rec.score_h * rec.score_x;
 
-errors.push(format!("Stalk #{} rune out of bounds", rec.stalk\_id));
+if (expected_c - rec.score_c).abs() > 1e-4 {
+
+errors.push(format!("Stalk #{} coherence product drift", rec.stalk_id));
 
 }
 
-let is\_q = is\_quarantine\_tree || ((rec.stalk\_flags & STALK\_QUARANTINED) != 0);
+if rec.rune_stalk_32.iter().any(|&r| r < -1 || r > 1) {
 
-let margin = (rec.score\_c * sb.k\_compat) - sb.lambda\_cost;
+errors.push(format!("Stalk #{} rune out of bounds", rec.stalk_id));
 
-if (rec.drift\_d > sb.drift\_gate\_max || margin <= 0.0) && !is\_q {
+}
+
+let is_q = is_quarantine_tree || ((rec.stalk_flags & STALK_QUARANTINED) != 0);
+
+let margin = (rec.score_c * sb.k_compat) - sb.lambda_cost;
+
+if (rec.drift_d > sb.drift_gate_max || margin <= 0.0) && !is_q {
 
 errors.push(format!(
 
 "Stalk #{} ('{}') violates drift/persistence gate without Quarantine flag!",
 
-rec.stalk\_id, uri
+rec.stalk_id, uri
 
 ));
 
 }
 
-if rec.byte\_length > 0 && (rec.stalk\_flags & STALK\_DIRECTORY) == 0 {
+if rec.byte_length > 0 && (rec.stalk_flags & STALK_DIRECTORY) == 0 {
 
-let ext = rec.primary\_extent;
+let ext = rec.primary_extent;
 
-let ext\_end\_blk = ext.physical\_block + (ext.block\_count as u64);
+let ext_end_blk = ext.physical_block + (ext.block_count as u64);
 
-if ext.physical\_block == 0 || ext\_end\_blk >= total\_disk\_blocks {
+if ext.physical_block == 0 || ext_end_blk >= total_disk_blocks {
 
-errors.push(format!("Stalk #{} extent out of bounds", rec.stalk\_id));
+errors.push(format!("Stalk #{} extent out of bounds", rec.stalk_id));
 
 } else {
 
-let raw\_extent =
+let raw_extent =
 
-&mmap[(ext.physical\_block as usize) * BLOCK\_SIZE..(ext\_end\_blk as usize) * BLOCK\_SIZE];
+&mmap[(ext.physical_block as usize) * BLOCK_SIZE..(ext_end_blk as usize) * BLOCK_SIZE];
 
-match decompress\_slab(raw\_extent, ext.codec, rec.byte\_length as usize) {
+match decompress_slab(raw_extent, ext.codec, rec.byte_length as usize) {
 
 Ok(decompressed) => {
 
-if *blake3::hash(&decompressed).as\_bytes() != rec.payload\_blake3 {
+if *blake3::hash(&decompressed).as_bytes() != rec.payload_blake3 {
 
-errors.push(format!("Stalk #{} payload failed BLAKE3 check!", rec.stalk\_id));
-
-}
+errors.push(format!("Stalk #{} payload failed BLAKE3 check!", rec.stalk_id));
 
 }
 
-Err(e) => errors.push(format!("Stalk #{} decompression failed: {}", rec.stalk\_id, e)),
+}
+
+Err(e) => errors.push(format!("Stalk #{} decompression failed: {}", rec.stalk_id, e)),
 
 }
 
@@ -472,11 +472,11 @@ Err(e) => errors.push(format!("Stalk #{} decompression failed: {}", rec.stalk\_i
 
 if verbose {
 
-let kind = if (rec.stalk\_flags & STALK\_DIRECTORY) != 0 {
+let kind = if (rec.stalk_flags & STALK_DIRECTORY) != 0 {
 
 "DIR"
 
-} else if is\_q {
+} else if is_q {
 
 "QUAR"
 
@@ -490,7 +490,7 @@ println!(
 
 " - Stalk #{} [{}]: '{}' | C={:.4} | D={:.3} | Codec={}",
 
-rec.stalk\_id, kind, uri, rec.score\_c, rec.drift\_d, rec.primary\_extent.codec
+rec.stalk_id, kind, uri, rec.score_c, rec.drift_d, rec.primary_extent.codec
 
 );
 
