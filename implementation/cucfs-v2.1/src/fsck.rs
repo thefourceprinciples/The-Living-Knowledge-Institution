@@ -809,8 +809,9 @@ mod tests {
         let records_start = page_start + 64;
         let mut first: StalkRecordV2 =
             bytemuck::pod_read_unaligned(&damaged[records_start..records_start + 256]);
+        let genesis_payload = damaged[5 * BLOCK_SIZE..6 * BLOCK_SIZE].to_vec();
         damaged[6 * BLOCK_SIZE..7 * BLOCK_SIZE]
-            .copy_from_slice(&damaged[5 * BLOCK_SIZE..6 * BLOCK_SIZE]);
+            .copy_from_slice(&genesis_payload);
 
         let mut second = first;
         second.stalk_id = 2;
