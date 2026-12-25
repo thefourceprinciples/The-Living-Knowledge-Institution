@@ -408,6 +408,12 @@ pub fn write_stalk_btree(
 ) -> io::Result<(u64, [u8; 32])> {
     let total_blocks = allocator.total_blocks;
     image_geometry(image, total_blocks).map_err(invalid_data)?;
+    if records.windows(2).any(|pair| pair[0].stalk_id >= pair[1].stalk_id) {
+        return Err(invalid_input("Stalk records must be globally ordered by unique stalk_id"));
+    }
+    for record in records {
+        verify_stalk_record(record).map_err(invalid_data)?;
+    }
     if records.is_empty() {
         let block = allocator.alloc_block()?;
         let (page, mac) = pack_stalk_leaf_page(block, epoch, 0, 0, &[])?;
@@ -447,6 +453,12 @@ pub fn write_rag_btree(
 ) -> io::Result<(u64, [u8; 32])> {
     let total_blocks = allocator.total_blocks;
     image_geometry(image, total_blocks).map_err(invalid_data)?;
+    if edges.windows(2).any(|pair| pair[0].edge_id >= pair[1].edge_id) {
+        return Err(invalid_input("RAG edges must be globally ordered by unique edge_id"));
+    }
+    for edge in edges {
+        verify_rag_edge(edge).map_err(invalid_data)?;
+    }
     if edges.is_empty() {
         let block = allocator.alloc_block()?;
         let (page, mac) = pack_rag_leaf_page(block, epoch, 0, 0, &[])?;
