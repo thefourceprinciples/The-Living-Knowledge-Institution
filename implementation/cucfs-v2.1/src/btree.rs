@@ -9,7 +9,9 @@ use std::io;
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::layout::{RagEdgeV2, StalkRecordV2, BLOCK_SIZE};
+use crate::layout::{
+    RagEdgeV2, StalkRecordV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR, EDGE_HARMONIC_LOCK,
+};
 
 pub const NODE_INTERNAL: u16 = 1;
 pub const NODE_LEAF_STALK: u16 = 2;
@@ -519,6 +521,10 @@ fn verify_stalk_record(record: &StalkRecordV2) -> Result<(), String> {
 }
 
 fn verify_rag_edge(edge: &RagEdgeV2) -> Result<(), String> {
+    let known_flags = EDGE_ACTIVE | EDGE_HARMONIC_LOCK | EDGE_CROSS_DIR;
+    if (edge.edge_flags & !known_flags) != 0 {
+        return Err(format!("RAG edge {} contains unsupported flag bits", edge.edge_id));
+    }
     if edge.edge_id == 0 || edge.src_stalk_id == 0 || edge.dst_stalk_id == 0 {
         return Err("RAG edge contains reserved zero identifier".into());
     }
@@ -908,4 +914,23 @@ mod tests {
         assert_eq!(edges[0].edge_id, 1);
         assert_eq!(visited, vec![root]);
     }
+
+    #[test]
+    fn rag_edge_writer_rejects_unsupported_flag_bits() {
+        let mut edge = RagEdgeV2::zeroed();
+        edge.edge_id = 1;
+        edge.src_stalk_id = 10;
+        edge.dst_stalk_id = 20;
+        edge.resonance_weight = 0.5;
+        edge.phase_delta = 0.5;
+        edge.edge_flags = 0x8000;
+        let digest = blake3::hash(&bytemuck::bytes_of(&edge)[..0x30]);
+        edge.edge_blake3_128.copy_from_slice(&digest.as_bytes()[..16]);
+
+        let mut image = empty_image(32);
+        let mut allocator = DynamicBlockAllocator::new(32, 6);
+        assert!(write_rag_btree(&mut image, &mut allocator, 11, &[edge]).is_err());
+    }
+
+
 }
