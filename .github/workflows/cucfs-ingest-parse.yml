@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rust-policy-check:
@@ -56,6 +56,32 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/cucfs-source"
           cargo generate-lockfile --manifest-path implementation/cucfs-v2.1/Cargo.toml
+
+      - name: Commit generated Cargo.lock to the source branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          cd "$RUNNER_TEMP/cucfs-source"
+          LOCK_PATH="implementation/cucfs-v2.1/Cargo.lock"
+          API_URL="https://api.github.com/repos/$REPOSITORY/contents/$LOCK_PATH"
+          RESPONSE=$(curl --silent --show-error -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "$API_URL?ref=$BRANCH" || true)
+          EXISTING_SHA=$(printf '%s' "$RESPONSE" | jq -r '.sha // empty')
+          if [ -n "$EXISTING_SHA" ]; then
+            printf '%s' "$RESPONSE" | jq -r '.content // empty' | base64 --decode > "$RUNNER_TEMP/existing-Cargo.lock"
+            if cmp -s "$LOCK_PATH" "$RUNNER_TEMP/existing-Cargo.lock"; then
+              echo "Cargo.lock is already current."
+              exit 0
+            fi
+          fi
+          CONTENT=$(base64 --wrap=0 "$LOCK_PATH")
+          if [ -n "$EXISTING_SHA" ]; then
+            PAYLOAD=$(jq -n --arg message "Update CUCFS v2.1 Cargo.lock" --arg content "$CONTENT" --arg branch "$BRANCH" --arg sha "$EXISTING_SHA" '{message:$message,content:$content,branch:$branch,sha:$sha}')
+          else
+            PAYLOAD=$(jq -n --arg message "Add CUCFS v2.1 Cargo.lock" --arg content "$CONTENT" --arg branch "$BRANCH" '{message:$message,content:$content,branch:$branch}')
+          fi
+          curl --fail --silent --show-error -X PUT -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" "$API_URL" --data "$PAYLOAD"
 
       - name: Upload generated Cargo.lock
         uses: actions/upload-artifact@v4
