@@ -1,0 +1,565 @@
+//! Newly authored CUCFS v2.1 volume verifier.
+//! This implementation is separate from the preserved historical fsck candidate.
+
+use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::io;
+use std::path::Path;
+
+use memmap2::{Mmap, MmapMut};
+
+use crate::btree::{read_all_rag_edges_from_btree, read_all_stalks_from_btree};
+use crate::compression::decompress_slab;
+use crate::layout::{
+    RagEdgeV2, StalkRecordV2, SuperblockV2, BLOCK_SIZE, EDGE_ACTIVE, EDGE_CROSS_DIR,
+    EDGE_HARMONIC_LOCK, FLAG_QUARANTINE_ALERT, MAGIC_V2, STALK_DIRECTORY,
+    STALK_QUARANTINED,
+};
+
+const FIRST_FRESH_BLOCK: u64 = 6;
+
+pub struct FsckOptions<'a> {
+    pub target: &'a Path,
+    pub repair: bool,
+    pub verbose: bool,
+}
+
+#[derive(Default)]
+struct Report {
+    errors: Vec<String>,
+    warnings: Vec<String>,
+    active_records: usize,
+    quarantined_records: usize,
+    valid_edges: usize,
+    invalid_edges: usize,
+    btree_pages: usize,
+}
+
+struct SuperblockChoice {
+    selected: SuperblockV2,
+    repair_primary: bool,
+    repair_backup: bool,
+    warnings: Vec<String>,
+}
+
+fn invalid_data(message: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+
+fn tree_page_block(block: u64, total_blocks: u64) -> bool {
+    block >= 2
+        && block != 5
+        && block < total_blocks.saturating_sub(1)
+}
+
+fn validate_superblock(sb: &SuperblockV2, total_blocks: u64) -> Result<(), String> {
+    if sb.magic != MAGIC_V2 || !sb.verify_mac() {
+        return Err("Superblock magic or BLAKE3 digest is invalid".into());
+    }
+    if sb.block_size as usize != BLOCK_SIZE || sb.total_blocks != total_blocks {
+        return Err("Superblock block geometry disagrees with the image".into());
+    }
+    if !tree_page_block(sb.active_ledger_root, total_blocks)
+        || !tree_page_block(sb.quarantine_root, total_blocks)
+        || !tree_page_block(sb.rag_index_root, total_blocks)
+    {
+        return Err("Superblock contains an invalid B+ tree root block".into());
+    }
+    if sb.active_ledger_root == sb.quarantine_root
+        || sb.active_ledger_root == sb.rag_index_root
+        || sb.quarantine_root == sb.rag_index_root
+    {
+        return Err("Superblock B+ tree roots are not distinct".into());
+    }
+    if sb.free_space_root < FIRST_FRESH_BLOCK || sb.free_space_root > total_blocks - 1 {
+        return Err("Superblock free-space high-water mark is out of bounds".into());
+    }
+
+    let bounded = [
+        ("drift_gate_max", sb.drift_gate_max),
+        ("aperture_c_open", sb.aperture_c_open),
+        ("aperture_c_hold", sb.aperture_c_hold),
+        ("global_coherence", sb.global_coherence),
+    ];
+    for (name, value) in bounded {
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return Err(format!("Superblock {name} is non-finite or outside [0, 1]"));
+        }
+    }
+    if sb.aperture_c_hold > sb.aperture_c_open
+        || !sb.k_compat.is_finite()
+        || sb.k_compat <= 0.0
+        || !sb.lambda_cost.is_finite()
+        || !(0.0..=1.0).contains(&sb.lambda_cost)
+        || !sb.bekenstein_horizon.is_finite()
+        || sb.bekenstein_horizon < 0.0
+    {
+        return Err("Superblock contains invalid policy or horizon parameters".into());
+    }
+    Ok(())
+}
+
+fn read_superblock(image: &[u8], block: u64, total_blocks: u64) -> Result<SuperblockV2, String> {
+    let offset = usize::try_from(block)
+        .ok()
+        .and_then(|value| value.checked_mul(BLOCK_SIZE))
+        .ok_or_else(|| "Superblock offset overflow".to_string())?;
+    let end = offset.checked_add(BLOCK_SIZE)
+        .ok_or_else(|| "Superblock range overflow".to_string())?;
+    if end > image.len() {
+        return Err("Superblock lies outside the image".into());
+    }
+    let sb: SuperblockV2 = bytemuck::pod_read_unaligned(&image[offset..end]);
+    validate_superblock(&sb, total_blocks)?;
+    Ok(sb)
+}
+
+fn choose_superblock(image: &[u8]) -> Result<SuperblockChoice, String> {
+    if image.len() < BLOCK_SIZE * 16 || image.len() % BLOCK_SIZE != 0 {
+        return Err("Image must contain at least 16 whole 4096-byte blocks".into());
+    }
+    let total_blocks = (image.len() / BLOCK_SIZE) as u64;
+    let backup_block = total_blocks - 1;
+    let primary = read_superblock(image, 1, total_blocks);
+    let backup = read_superblock(image, backup_block, total_blocks);
+
+    match (primary, backup) {
+        (Ok(primary), Ok(backup)) => {
+            if primary.volume_uuid != backup.volume_uuid {
+                return Err("Primary and backup superblocks identify different volumes".into());
+            }
+            if primary.generation_epoch == backup.generation_epoch {
+                if primary.superblock_blake3 != backup.superblock_blake3 {
+                    return Err("Primary and backup superblocks diverge at the same generation".into());
+                }
+                Ok(SuperblockChoice {
+                    selected: primary,
+                    repair_primary: false,
+                    repair_backup: false,
+                    warnings: Vec::new(),
+                })
+            } else {
+                let (newer, older, repair_primary) =
+                    if primary.generation_epoch > backup.generation_epoch {
+                        (&primary, &backup, false)
+                    } else {
+                        (&backup, &primary, true)
+                    };
+                if newer.prev_sb_blake3 != older.superblock_blake3 {
+                    return Err("Superblock generation chain is inconsistent".into());
+                }
+                Ok(SuperblockChoice {
+                    selected: *newer,
+                    repair_primary,
+                    repair_backup: !repair_primary,
+                    warnings: vec!["Superblock replicas have different valid generations".into()],
+                })
+            }
+        }
+        (Ok(primary), Err(_)) => Ok(SuperblockChoice {
+            selected: primary,
+            repair_primary: false,
+            repair_backup: true,
+            warnings: vec!["Backup superblock is invalid; primary copy is usable".into()],
+        }),
+        (Err(_), Ok(backup)) => Ok(SuperblockChoice {
+            selected: backup,
+            repair_primary: true,
+            repair_backup: false,
+            warnings: vec!["Primary superblock is invalid; backup copy is usable".into()],
+        }),
+        (Err(primary_error), Err(backup_error)) => Err(format!(
+            "Both superblocks are invalid (primary: {}; backup: {})",
+            primary_error, backup_error
+        )),
+    }
+}
+
+fn rune_resonance(a: &[i8; 32], b: &[i8; 32]) -> (f32, u16) {
+    let mut dot = 0i32;
+    let mut norm_a = 0i32;
+    let mut norm_b = 0i32;
+    let mut shared = 0u16;
+    for index in 0..32 {
+        let left = a[index] as i32;
+        let right = b[index] as i32;
+        dot += left * right;
+        norm_a += left * left;
+        norm_b += right * right;
+        if left != 0 && left == right {
+            shared += 1;
+        }
+    }
+    if norm_a == 0 || norm_b == 0 {
+        return (0.0, 0);
+    }
+    let denominator = (norm_a as f32).sqrt() * (norm_b as f32).sqrt();
+    ((dot as f32) / denominator, shared)
+}
+
+fn record_uri(record: &StalkRecordV2) -> Result<&str, String> {
+    let end = record.name_or_uri.iter().position(|byte| *byte == 0)
+        .unwrap_or(record.name_or_uri.len());
+    let uri = std::str::from_utf8(&record.name_or_uri[..end])
+        .map_err(|_| format!("Stalk {} URI is not valid UTF-8", record.stalk_id))?;
+    if uri.is_empty() {
+        return Err(format!("Stalk {} has an empty URI", record.stalk_id));
+    }
+    Ok(uri)
+}
+
+fn audit_stalk(
+    image: &[u8],
+    total_blocks: u64,
+    sb: &SuperblockV2,
+    record: &StalkRecordV2,
+    in_quarantine: bool,
+    tree_pages: &HashSet<u64>,
+    report: &mut Report,
+) {
+    let uri = match record_uri(record) {
+        Ok(uri) => uri,
+        Err(error) => {
+            report.errors.push(error);
+            return;
+        }
+    };
+
+    if !record.verify_mac() {
+        report.errors.push(format!("Stalk {} ({uri}) failed its record digest", record.stalk_id));
+    }
+    let expected_coherence = record.score_o * record.score_e * record.score_h * record.score_x;
+    if !expected_coherence.is_finite() || (expected_coherence - record.score_c).abs() > 1e-4 {
+        report.errors.push(format!("Stalk {} ({uri}) has coherence-product drift", record.stalk_id));
+    }
+    if record.rune_stalk_32.iter().any(|rune| !(-1..=1).contains(rune)) {
+        report.errors.push(format!("Stalk {} ({uri}) has out-of-range runes", record.stalk_id));
+    }
+
+    let quarantine_flag = (record.stalk_flags & STALK_QUARANTINED) != 0;
+    if in_quarantine != quarantine_flag {
+        report.errors.push(format!("Stalk {} ({uri}) is in the wrong quarantine tree/flag state", record.stalk_id));
+    }
+    let margin = record.score_c * sb.k_compat - sb.lambda_cost;
+    if !in_quarantine && (record.drift_d > sb.drift_gate_max || margin <= 0.0) {
+        report.errors.push(format!("Active stalk {} ({uri}) violates drift or persistence gate", record.stalk_id));
+    }
+
+    if (record.stalk_flags & STALK_DIRECTORY) != 0 {
+        if record.byte_length != 0
+            || record.primary_extent.physical_block != 0
+            || record.primary_extent.block_count != 0
+        {
+            report.errors.push(format!("Directory stalk {} ({uri}) has a data extent", record.stalk_id));
+        }
+        return;
+    }
+
+    let extent = record.primary_extent;
+    if extent.block_count == 0 {
+        report.errors.push(format!("File stalk {} ({uri}) has a zero-length extent allocation", record.stalk_id));
+        return;
+    }
+    let genesis_extent = record.stalk_id == 1
+        && extent.physical_block == 5
+        && extent.block_count == 1
+        && extent.codec == crate::layout::CODEC_NONE;
+    if !genesis_extent && extent.physical_block < FIRST_FRESH_BLOCK {
+        report.errors.push(format!("File stalk {} ({uri}) overlaps reserved volume blocks", record.stalk_id));
+        return;
+    }
+    if record.stalk_id == 1 && !genesis_extent {
+        report.errors.push("Genesis stalk does not reference its reserved payload block".into());
+        return;
+    }
+
+    let end_block = match extent.physical_block.checked_add(extent.block_count as u64) {
+        Some(end) if end <= total_blocks - 1 => end,
+        _ => {
+            report.errors.push(format!("File stalk {} ({uri}) extent overflows or reaches backup superblock", record.stalk_id));
+            return;
+        }
+    };
+    for block in extent.physical_block..end_block {
+        if tree_pages.contains(&block) {
+            report.errors.push(format!("File stalk {} ({uri}) overlaps B+ tree page block {}", record.stalk_id, block));
+            return;
+        }
+    }
+
+    let byte_length = match usize::try_from(record.byte_length) {
+        Ok(length) => length,
+        Err(_) => {
+            report.errors.push(format!("File stalk {} ({uri}) byte length exceeds address space", record.stalk_id));
+            return;
+        }
+    };
+    let start = match usize::try_from(extent.physical_block)
+        .ok().and_then(|block| block.checked_mul(BLOCK_SIZE))
+    {
+        Some(start) => start,
+        None => {
+            report.errors.push(format!("File stalk {} ({uri}) extent offset overflows", record.stalk_id));
+            return;
+        }
+    };
+    let stored_len = match usize::try_from(extent.block_count)
+        .ok().and_then(|count| count.checked_mul(BLOCK_SIZE))
+    {
+        Some(length) => length,
+        None => {
+            report.errors.push(format!("File stalk {} ({uri}) extent length overflows", record.stalk_id));
+            return;
+        }
+    };
+    let end = match start.checked_add(stored_len) {
+        Some(end) if end <= image.len() => end,
+        _ => {
+            report.errors.push(format!("File stalk {} ({uri}) extent lies outside image", record.stalk_id));
+            return;
+        }
+    };
+
+    match decompress_slab(&image[start..end], extent.codec, byte_length) {
+        Ok(payload) => {
+            if *blake3::hash(&payload).as_bytes() != record.payload_blake3 {
+                report.errors.push(format!("File stalk {} ({uri}) payload digest mismatch", record.stalk_id));
+            }
+        }
+        Err(error) => report.errors.push(format!("File stalk {} ({uri}) decode failed: {error}", record.stalk_id)),
+    }
+}
+
+fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
+    let choice = choose_superblock(image)?;
+    let sb = choice.selected;
+    let total_blocks = (image.len() / BLOCK_SIZE) as u64;
+    let mut report = Report::default();
+    report.warnings = choice.warnings;
+
+    let (active, active_pages, active_root_digest) =
+        read_all_stalks_from_btree(image, sb.active_ledger_root, total_blocks)?;
+    report.btree_pages += active_pages.len();
+    if active_root_digest != sb.merkle_root_blake3 {
+        report.errors.push("Active B+ tree root digest disagrees with superblock".into());
+    }
+
+    let (quarantine, quarantine_pages, _) =
+        read_all_stalks_from_btree(image, sb.quarantine_root, total_blocks)?;
+    report.btree_pages += quarantine_pages.len();
+
+    let (edges, rag_pages) =
+        read_all_rag_edges_from_btree(image, sb.rag_index_root, total_blocks)?;
+    report.btree_pages += rag_pages.len();
+
+    let mut tree_pages: HashSet<u64> = active_pages.into_iter().collect();
+    tree_pages.extend(quarantine_pages);
+    tree_pages.extend(rag_pages);
+
+    let mut stalk_index = HashMap::new();
+    for record in &active {
+        report.active_records += 1;
+        if stalk_index.insert(record.stalk_id, record).is_some() {
+            report.errors.push(format!("Duplicate stalk ID {} across active records", record.stalk_id));
+        }
+        audit_stalk(image, total_blocks, &sb, record, false, &tree_pages, &mut report);
+    }
+    for record in &quarantine {
+        report.quarantined_records += 1;
+        if stalk_index.insert(record.stalk_id, record).is_some() {
+            report.errors.push(format!("Duplicate stalk ID {} across active/quarantine trees", record.stalk_id));
+        }
+        audit_stalk(image, total_blocks, &sb, record, true, &tree_pages, &mut report);
+    }
+
+    if report.quarantined_records as u32 != sb.quarantined_count {
+        report.warnings.push(format!(
+            "Superblock quarantined_count={} but quarantine tree contains {} records",
+            sb.quarantined_count, report.quarantined_records
+        ));
+    }
+
+    let mut seen_pairs = HashSet::new();
+    for edge in &edges {
+        if (edge.edge_flags & EDGE_ACTIVE) == 0 {
+            continue;
+        }
+        let mut valid = (edge.edge_flags & !(EDGE_ACTIVE | EDGE_HARMONIC_LOCK | EDGE_CROSS_DIR)) == 0;
+        valid &= edge.src_stalk_id != edge.dst_stalk_id;
+        let pair = (edge.src_stalk_id.min(edge.dst_stalk_id), edge.src_stalk_id.max(edge.dst_stalk_id));
+        valid &= seen_pairs.insert(pair);
+
+        match (stalk_index.get(&edge.src_stalk_id), stalk_index.get(&edge.dst_stalk_id)) {
+            (Some(source), Some(destination)) => {
+                let (rho, shared) = rune_resonance(&source.rune_stalk_32, &destination.rune_stalk_32);
+                valid &= (rho - edge.resonance_weight).abs() <= 1e-3;
+                valid &= shared == edge.shared_runes;
+                let phase = (source.score_c - destination.score_c).abs();
+                valid &= (phase - edge.phase_delta).abs() <= 1e-3;
+            }
+            _ => valid = false,
+        }
+
+        if valid {
+            report.valid_edges += 1;
+        } else {
+            report.invalid_edges += 1;
+            report.errors.push(format!("RAG edge {} failed endpoint or resonance verification", edge.edge_id));
+        }
+    }
+
+    if verbose {
+        println!(
+            "CUCFS fsck: {} active, {} quarantined, {} RAG edges, {} B+ tree pages",
+            report.active_records, report.quarantined_records, report.valid_edges, report.btree_pages
+        );
+    }
+    Ok(report)
+}
+
+pub fn verify_volume(opts: &FsckOptions<'_>) -> io::Result<bool> {
+    let metadata = std::fs::metadata(opts.target)?;
+    if metadata.len() < (BLOCK_SIZE * 16) as u64 || metadata.len() % BLOCK_SIZE as u64 != 0 {
+        eprintln!("[FAIL] Image size is not a valid CUCFS block geometry");
+        return Ok(false);
+    }
+
+    if opts.repair {
+        let file = OpenOptions::new().read(true).write(true).open(opts.target)?;
+        // SAFETY: the file is held open and no other writer is coordinated here;
+        // callers must ensure exclusive access while repair is requested.
+        let mut mmap = unsafe { MmapMut::map_mut(&file)? };
+        let choice = match choose_superblock(&mmap) {
+            Ok(choice) => choice,
+            Err(error) => {
+                eprintln!("[FATAL] {error}");
+                return Ok(false);
+            }
+        };
+        let backup_block = (mmap.len() / BLOCK_SIZE - 1) as u64;
+        if choice.repair_primary {
+            let start = BLOCK_SIZE;
+            mmap[start..start + BLOCK_SIZE].copy_from_slice(bytemuck::bytes_of(&choice.selected));
+        }
+        if choice.repair_backup {
+            let start = backup_block as usize * BLOCK_SIZE;
+            mmap[start..start + BLOCK_SIZE].copy_from_slice(bytemuck::bytes_of(&choice.selected));
+        }
+        if choice.repair_primary || choice.repair_backup {
+            mmap.flush()?;
+            file.sync_all()?;
+            println!("[REPAIR] Reconciled superblock replicas from the valid generation");
+        }
+
+        match inspect_image(&mmap, opts.verbose) {
+            Ok(report) => {
+                for warning in &report.warnings { println!("[WARN] {warning}"); }
+                for error in &report.errors { eprintln!("[FAIL] {error}"); }
+                let valid = report.errors.is_empty();
+                println!("[RESULT] fsck {}", if valid { "PASSED" } else { "FAILED" });
+                Ok(valid)
+            }
+            Err(error) => {
+                eprintln!("[FATAL] {error}");
+                Ok(false)
+            }
+        }
+    } else {
+        let file = OpenOptions::new().read(true).open(opts.target)?;
+        // SAFETY: the file is held open and the mapping is read-only.
+        let mmap = unsafe { Mmap::map(&file)? };
+        match inspect_image(&mmap, opts.verbose) {
+            Ok(report) => {
+                for warning in &report.warnings { println!("[WARN] {warning}"); }
+                for error in &report.errors { eprintln!("[FAIL] {error}"); }
+                let valid = report.errors.is_empty();
+                println!("[RESULT] fsck {}", if valid { "PASSED" } else { "FAILED" });
+                Ok(valid)
+            }
+            Err(error) => {
+                eprintln!("[FATAL] {error}");
+                Ok(false)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mkfs::{format_volume, MkfsOptions};
+    use std::io::{Seek, SeekFrom, Write};
+
+    fn temp_target() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "cucfs-fsck-{}.img",
+            uuid::Uuid::new_v4().simple()
+        ))
+    }
+
+    fn make_volume(target: &Path) {
+        let opts = MkfsOptions {
+            target,
+            size_bytes: Some(32 * BLOCK_SIZE as u64),
+            label: "FSCK_TEST",
+            drift_gate_max: 0.15,
+            aperture_c_open: 0.85,
+            aperture_c_hold: 0.70,
+            k_compat: 1.0,
+            lambda_cost: 0.1,
+            overwrite_existing: false,
+        };
+        format_volume(&opts).unwrap();
+    }
+
+    #[test]
+    fn formatted_genesis_volume_passes_read_only_fsck() {
+        let target = temp_target();
+        make_volume(&target);
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(verify_volume(&opts).unwrap());
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn corrupted_genesis_payload_fails_fsck() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut file = OpenOptions::new().read(true).write(true).open(&target).unwrap();
+        file.seek(SeekFrom::Start(5 * BLOCK_SIZE as u64)).unwrap();
+        file.write_all(b"X").unwrap();
+        file.sync_all().unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn invalid_primary_superblock_is_repaired_from_backup() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut file = OpenOptions::new().read(true).write(true).open(&target).unwrap();
+        file.seek(SeekFrom::Start(BLOCK_SIZE as u64 + 100)).unwrap();
+        file.write_all(b"X").unwrap();
+        file.sync_all().unwrap();
+
+        let opts = FsckOptions { target: &target, repair: true, verbose: false };
+        assert!(verify_volume(&opts).unwrap());
+
+        let image = std::fs::read(&target).unwrap();
+        let primary = &image[BLOCK_SIZE..2 * BLOCK_SIZE];
+        let backup_start = image.len() - BLOCK_SIZE;
+        let backup = &image[backup_start..];
+        assert_eq!(primary, backup);
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn rejects_non_block_aligned_image() {
+        let target = temp_target();
+        std::fs::write(&target, vec![0u8; 16 * BLOCK_SIZE + 1]).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(!verify_volume(&opts).unwrap());
+        std::fs::remove_file(target).unwrap();
+    }
+}
