@@ -458,11 +458,20 @@ fn inspect_image(image: &[u8], verbose: bool) -> Result<Report, String> {
     }
 
     let mut seen_pairs = HashSet::new();
+    let known_edge_flags = EDGE_ACTIVE | EDGE_HARMONIC_LOCK | EDGE_CROSS_DIR;
     for edge in &edges {
+        if (edge.edge_flags & !known_edge_flags) != 0 {
+            report.invalid_edges += 1;
+            report.errors.push(format!(
+                "RAG edge {} contains unsupported flag bits",
+                edge.edge_id
+            ));
+            continue;
+        }
         if (edge.edge_flags & EDGE_ACTIVE) == 0 {
             continue;
         }
-        let mut valid = (edge.edge_flags & !(EDGE_ACTIVE | EDGE_HARMONIC_LOCK | EDGE_CROSS_DIR)) == 0;
+        let mut valid = true;
         valid &= edge.src_stalk_id != edge.dst_stalk_id;
         let pair = (edge.src_stalk_id.min(edge.dst_stalk_id), edge.src_stalk_id.max(edge.dst_stalk_id));
         valid &= seen_pairs.insert(pair);
@@ -1061,5 +1070,47 @@ mod tests {
         );
         std::fs::remove_file(target).unwrap();
     }
+
+
+    #[test]
+    fn unknown_flags_on_inactive_rag_edges_fail_read_only_fsck_without_mutation() {
+        let target = temp_target();
+        make_volume(&target);
+        let mut damaged = std::fs::read(&target).unwrap();
+        let sb = selected_superblock(&damaged).unwrap();
+
+        // The formatted test volume has an empty RAG root leaf. Insert one
+        // otherwise well-formed inactive edge with a reserved flag bit.
+        let page_start = usize::try_from(sb.rag_index_root).unwrap() * BLOCK_SIZE;
+        let edge_start = page_start + 64;
+        damaged[edge_start..edge_start + 8].copy_from_slice(&1u64.to_ne_bytes());
+        damaged[edge_start + 8..edge_start + 16].copy_from_slice(&1u64.to_ne_bytes());
+        damaged[edge_start + 16..edge_start + 24].copy_from_slice(&1u64.to_ne_bytes());
+        damaged[edge_start + 32..edge_start + 34].copy_from_slice(&0x8000u16.to_ne_bytes());
+        let edge_digest = blake3::hash(&damaged[edge_start..edge_start + 48]);
+        damaged[edge_start + 48..edge_start + 64]
+            .copy_from_slice(&edge_digest.as_bytes()[..16]);
+
+        // Re-sign the leaf page so fsck reaches semantic edge-flag validation.
+        damaged[page_start + 6..page_start + 8].copy_from_slice(&1u16.to_ne_bytes());
+        let page_digest = blake3::hash(&damaged[page_start..page_start + 0xFE0]);
+        damaged[page_start + 0xFE0..page_start + BLOCK_SIZE]
+            .copy_from_slice(page_digest.as_bytes());
+        std::fs::write(&target, &damaged).unwrap();
+
+        let before = std::fs::read(&target).unwrap();
+        let opts = FsckOptions { target: &target, repair: false, verbose: false };
+        assert!(
+            !verify_volume(&opts).unwrap(),
+            "fsck must reject unsupported flags even when the RAG edge is inactive"
+        );
+        let after = std::fs::read(&target).unwrap();
+        assert_eq!(
+            after, before,
+            "read-only fsck must not modify a volume with unsupported inactive-edge flags"
+        );
+        std::fs::remove_file(target).unwrap();
+    }
+
 
 }
