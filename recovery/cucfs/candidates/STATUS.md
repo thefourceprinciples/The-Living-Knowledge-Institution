@@ -198,3 +198,13 @@ A new formatter is present at `implementation/cucfs-v2.1/src/mkfs.rs`. It writes
 The B+ tree now matches the genesis layout: roots at blocks 2-4 are readable and reclaimable, block 5 is reserved for genesis payload, and fresh allocation starts at block 6. The isolated harness exercises formatted genesis volumes and the fixed roots.
 
 Latest observed CI on the formatter implementation passed parsing and **25 tests (0 failures)**. A follow-up cleanup commit is pending its own run. Fsck/extract integration and real-volume safety validation remain outstanding.
+
+### Fsck and extraction integration
+
+Newly authored operational modules are present at `implementation/cucfs-v2.1/src/fsck.rs` and `src/extract.rs`.
+
+- Fsck maps read-only unless explicit repair is requested; repair only reconciles superblock replicas and does not reconstruct damaged data/pages.
+- Extraction validates tree/payload integrity, rejects unsafe traversal and symlinked output components, preserves quarantine-relative paths, and never overwrites an existing destination.
+- Compression frames now encode both original and compressed byte lengths and require zero block padding.
+
+The isolated harness compiles layout, B+ tree, policy, compression, ingest, mkfs, fsck, and extract together. Latest CI passed **36 unit tests and 1 end-to-end format → ingest → fsck → extract integration test**. CLI/FUSE, dependency pinning, concurrency, crash, fuzz, and broad corruption-recovery gates remain.
