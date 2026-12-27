@@ -1,7 +1,7 @@
 # LKI Ecosystem Master Dossier
 
 **Document ID:** LKI-ECOSYSTEM-MASTER-DOSSIER-001  
-**Version:** 0.1.0  
+**Version:** 0.2.0  
 **Snapshot date:** 2026-12-26  
 **Status:** Working audit record; not an approved architecture or canonical contract  
 **Scope:** All 31 repositories returned by GitHub repository search for thefourceprinciples
@@ -303,18 +303,30 @@ The existing fource-md-kernel contracts and DSSP object model are substantial pr
 |---|---|---|---|---|
 | ECO-001 | fource-md-kernel already has proposed canonical ownership and cross-repo conformance framework. | Critical to schema/architecture decisions | Verified documents | Reconcile before adopting any new shared envelope. |
 | ECO-002 | DSSP has a richer typed scientific/stewardship model than the initial LKI envelope proposal. | Critical to knowledge-model design | Verified specification; execution coverage incomplete | Map objects, relations, state semantics and schemas. |
-| ECO-003 | Lumen already has a browser-local source archive and research desk. | High | Verified code paths | Trace export/import, identity, retention and sync boundaries. |
-| ECO-004 | Hoshi Engine already has API, DB, parser, provenance/event and archive-related functionality. | High | Verified selected code | Map endpoints to records, persistence and source-byte retention. |
+| ECO-003 | Lumen has a browser-local source archive and research desk; source identity, checkpoint, restore and backup paths are now traced. | High | Verified code paths | Pass 1 complete; assess shared archive options only after Pass 2/3. |
+| ECO-004 | Hoshi Engine has SQLite memory/provenance and Almanac persistence, but its upload parser is explicitly non-persistent and several downstream projections are lossy. | High | Verified code and tests | Preserve this distinction in any future ingestion design; audit authorization in Pass 2. |
 | ECO-005 | CUC/rune gate semantics differ across Lumen, Hoshi and Rune Forge. | Critical | Verified source differences | Define normative behavior and cross-language conformance tests. |
 | ECO-006 | Lumen quarantined prompt path may still invoke the model. | Critical security concern | Code-path observation; reproduction pending | Add targeted test/replay; trace every side effect and provider route. |
 | ECO-007 | CUCFS is buildable and has meaningful tests, but is not production-certified. | High | Verified code and CI snapshot | Test crash recovery, corruption, format stability and operational restore. |
-| ECO-008 | HTE TPAC has reproducibility/replay machinery. | Medium/high | Verified code and tests | Trace input/output artifact provenance and independent experimental validation. |
-| ECO-009 | Chronovisor has substantial historical-analysis and production artifact structures. | Medium/high | Verified selected files | Trace witness provenance, release pipeline and Hoshi integration. |
-| ECO-010 | Bio-Lattice and Bio-Lattice-CUC contain distinct research and simulation capabilities. | Medium/high | Verified selected code | Map data sources, transformations, uncertainty and exports. |
-| ECO-011 | Hoshi civic harvest and civic-ledger lineage is not yet established end to end. | High | Partial code inspection | Complete Pass 1 trace. |
+| ECO-008 | TPAC reference replay and manifests are CI-verifiable, but the inspected reference input is synthetic (measurement 42), not a physical observation stream. | Medium/high | Verified code, tests and workflow | Independent physical-data lineage remains a separate question. |
+| ECO-009 | Chronovisor fetches a bounded Hoshi canon subset and has a real Glyph-Chord BroadcastChannel bridge, but source commit identity and a production release pipeline are not established. | Medium/high | Verified source; production release unknown | Treat generated asset-ledger IDs as placeholders until linked to actual source assets. |
+| ECO-010 | Bio-Lattice source APIs, exact/candidate matching, monograph metadata and export path are traced; the working monograph remains client-memory state until exported. | Medium/high | Verified source inspection | Evaluate durable raw-response capture and source-level identity in Pass 3. |
+| ECO-011 | Hoshi civic harvest currently constructs a malformed EPA URL; the committed compendium contains only a pending-fetch placeholder, and civic-ledger reads that static file rather than querying EPA. | Critical | Verified code and current artifact; workflow runtime not reproduced | Correct and test the source request before treating civic-ledger site rows as live data. |
 | ECO-012 | Several repository documents are stale relative to current code (CUCFS is one example). | High | Verified mismatch | Add doc/code drift checks to future audit practice. |
 | ECO-013 | Archived Hoshi repository is a historical/recovery asset, not the active Hoshi service. | Medium | GitHub metadata and README | Preserve; inspect historical lineage without changing archive status. |
-| ECO-014 | Current open PRs and CI results are not yet consolidated into a complete dependency/change map. | High | Partial snapshot | Complete live PR, branch, workflow and failure inventory. |
+| ECO-014 | Current open PRs and CI results are not yet consolidated into a complete dependency/change map. | High | Partial snapshot | Complete live PR, branch, workflow and failure inventory in Pass 3. |
+| ECO-015 | Lumen's browser Research Desk retains decoded source text and guarded text separately, links checkpoints to source IDs, and re-quarantines backup sources on restore; its archive and backup scope remain browser-local/per-investigation. | High | Verified code paths | Evaluate complete archive export and durable shared storage only after remaining passes. |
+| ECO-016 | Lumen and Hoshi share an identical file parser that hashes and previews uploads but explicitly does not persist them; generic ZIP parsing is not structured ChatGPT-export ingestion. | High | Verified identical blob SHA and tests | Keep parser capability distinct from archive ingestion; design no replacement before audit completion. |
+| ECO-017 | Hoshi Almanac JSON, SQLite garden, Turso and signed capsules are lossy projections with different fields and digest scopes; GitHub JSON is currently the richest inspected record. | High | Verified code and current artifact | Preserve projection lineage and define explicit export/retrieval semantics in Pass 3. |
+| ECO-018 | Hoshi conversation memory often has an empty source_ref; the Lumen consumer displays only a small subset of memory fields and no provenance-event history. | High | Verified source paths | Trace authorization and event access in Pass 2. |
+| ECO-019 | Chronovisor's real BroadcastChannel bridge carries derived/truncated audit payloads; its Hoshi Almanac handoff is browser localStorage, not Hoshi SQLite. | Medium/high | Verified source paths | Preserve the distinction between browser handoff, service write and original-source provenance. |
+| ECO-020 | Chronovisor's Hoshi anchor sync is bounded to 40 Markdown files without commit/blob pinning; its generated asset manifest has placeholder source requirements and no repository release pipeline was found. | High | Verified repository tree and source | Treat source tiers and generated PROV IDs as provisional until linked to source assets. |
+| ECO-021 | Bio-Lattice records API metadata and candidate/exact matching in a client-side monograph but does not establish durable raw provider-response preservation. | Medium/high | Verified source inspection | Evaluate versioned provider snapshots and persistent source records in Pass 3. |
+| ECO-022 | TPAC's reference manifest/replay pipeline is CI-backed, but its inspected reference run uses synthetic fixed input rather than raw physical measurement lineage. | Medium/high | Verified source and workflow | Keep software reproducibility separate from physical validation. |
+| ECO-023 | Kernel/Lumen shared schemas are byte-identical, but ownership/conformance remain proposed and gate implementations differ; Hoshi uses separate structures. | Critical to contract decisions | Verified blob SHAs and source comparison | Reconcile before adopting any shared envelope. |
+| ECO-024 | Hoshi civic harvester's EPA URL is malformed, the configured site-limit input is unused, and the current committed compendium contains only a pending-fetch placeholder. | Critical | Verified source and committed artifact | Repair and test only after audit; do not rely on current civic site rows. |
+| ECO-025 | Civic-ledger reads static Hoshi GitHub artifacts and manual pasted text; it does not preserve the original pasted record or its page/line/source identity. | High | Verified source path | Define source-level provenance and exact location capture as a future requirement. |
+| ECO-026 | No native Reddit or Google Drive ingestion connector or ChatGPT conversation-export normalizer was found in the inspected repository trees/code searches. | High | Bounded negative finding | Recheck if new connector code or external integration is introduced. |
 
 ---
 
@@ -340,9 +352,103 @@ Required traces:
 
 For every trace, record: entry point; exact source identity; content digest and digest scope; original retention; transformations; record IDs; provenance; location granularity; dedup behavior; storage durability; retrieval path; permissions; consumer; export/backup; failure behavior; and gaps.
 
-**Pass 1 status:** Not yet started as a systematic pass. Selected components have been inspected during preliminary reconnaissance, but end-to-end traces are incomplete.
+**Pass 1 status:** COMPLETED on 2026-12-26. The nine required trace groups were inspected across source code, tests, workflows and current committed artifacts. Findings below distinguish verified implementation from documented intent and suspected runtime behavior.
 
-**Pass 1 report:** To be appended here after execution.
+### Pass 1 report — Data lineage, identity, preservation and interoperability
+
+**Method:** Main-branch source inspection, test inspection, workflow inspection, repository-tree inspection, current-artifact inspection and cross-repository blob comparison. This was a code-level audit, not a live production penetration test or independent verification of external data providers.
+
+**Repository snapshots inspected:**
+
+| Repository | Main commit inspected |
+|---|---|
+| `Lumen` | `391a4272d2de13d1db424fa34fd787e6623a8477` |
+| `hoshi-engine` | `f7b7bc050ac61269eb95fc43d07bfab97d542b3e` |
+| `bio-lattice` | `8503731a4a2ca1cb6ce532f896cd857d5b405c1a` |
+| `Chronovisor` | `2c0c98943e5921143dd0e95ed0fd69968657332f` |
+| `hte-resonance-observatory` | `e6359ab8d1b019681b4b4e09d94a95e10877444c` |
+| `civic-ledger` | `537e396a6044f172489c87d69260950a4423cb21` |
+| `fource-md-kernel` | `3b9fcb5551a70c65d640184e07eb977f739952e2` |
+
+#### 1. Lumen browser import, identity, retention, model context and backup
+
+- `workspace.js` reads normal imported files through `File.text()`. It computes SHA-256 over UTF-8 re-encoding of the decoded text and assigns `SOURCE_<digest>` as the source record ID. It records filename, original file-size metadata, import timestamp and the decoded text; it does not preserve the original byte stream as a separate binary object.
+- The source record is stored in `LumenGardenArchiveV1` IndexedDB. Guard processing adds a separate `sanitizedText` and `sanitizedSha256`; the raw text and safety-reviewed representation remain distinct. A quarantined source is excluded from model context.
+- Model context is a bounded selection of relevant excerpts from the retained full text. The source is not replaced by those excerpts. Checkpoints link to the source ID and retain conversation, bounded model history and event notes.
+- Restore rechecks the sanitized digest and refuses to use a source that has not passed current import processing. Exported investigation backups include the checkpoint and its source text, verify their digests, and re-quarantine the source for reprocessing on import.
+- The backup is for the active investigation and linked source, not a complete export of every IndexedDB, Almanac, monograph or other browser record. The archive remains browser-profile-local; it is not a shared institutional repository.
+- **Digest-scope caveat:** browser import hashes decoded text, while the server parser hashes original uploaded bytes. These are different digest scopes. The browser source ID also identifies content, not the original publisher, URL, Drive item, Reddit post or ChatGPT message.
+
+#### 2. Lumen and Hoshi file/API ingestion
+
+- `Lumen/core/file_ingest.py` and `hoshi-engine/hoshi/file_ingest.py` are byte-for-byte identical: both have blob SHA `464fb381b0e51792b2664415738032130bf3ef8f`.
+- Both parsers support ZIP, PDF, DOCX, TXT, MD, CSV, JSON and XML, enforce upload/extraction limits, hash uploaded bytes, produce a bounded preview and label the result `UNTRUSTED_INPUT_PENDING_REVIEW`. Both explicitly return `persisted: false`; their temporary source and extracted files are deleted after parsing.
+- Tests explicitly assert non-persistence for both APIs. Lumen's `/files/parse` uses a bearer token when configured and otherwise permits local-only use. Hoshi's `/api/files/parse` likewise requires a token for non-local use and otherwise restricts the endpoint to loopback.
+- The parser is therefore a reusable extraction/preview component, not a document archive. A ChatGPT export ZIP may be inspected as a ZIP containing supported files, but this path does not normalize conversations, preserve message/attachment relationships, create durable source records or index individual conversations.
+- Lumen's normal Research Desk upload path is narrower than the server parser: it reads files as decoded text and documents Text/Markdown/JSON/CSV as supported inputs. The PDF/DOCX/ZIP parser API is a separate endpoint, not a fully wired Research Desk archival workflow.
+
+#### 3. Hoshi memory, Almanac and downstream consumers
+
+- Hoshi's SQLite memory subsystem stores candidate memory records, source type/reference, source-authentication status, evidence references, provenance JSON, and separate provenance/review event tables. Deduplication can merge evidence references and append ingestion provenance events.
+- Direct conversation ingestion in `engine_step()` sets a source type such as `conversation_input` or `identity_conversation_input`, but leaves `source_ref` at its default empty value and normally supplies no evidence references. The database can represent richer provenance than this path actually supplies.
+- Hoshi exposes recent memories through `/api/memories` (up to 50). The Lumen Almanac viewer displays only the latest eight as ID, memory kind and text. The inspected API does not expose the separate provenance/review event history to that viewer, so the consumer presentation is materially narrower than the database record.
+- `data/almanac.json` is currently the richest inspected Hoshi research record. It contains 31 entries; 28 have non-empty witness arrays, one has an empty witness array, and two lack that field. These arrays are catalog/retrieval metadata, not proof that every item is a primary source or that full source documents were retained.
+- `sync_cloud_almanac_to_garden()` projects the JSON into SQLite `garden_seeds`: it retains synthesis as `trunk`, but reduces the invariant, maps every status other than `QUARANTINED` to `rooted`, prefers `sigillum_sha256` over the content hash for its `sha256` field, and omits the witness inventory and capsule.
+- `sync_to_turso()` writes a still narrower record: ID, timestamp, source, topic, content hash, status and synthesis. No corresponding Turso read path was found in the inspected Hoshi code. Treat Turso as a secondary write sink unless a reader is established.
+- Signed capsule export/import is implemented and tested with Ed25519 trust configuration, but the capsule payload contains a compact framework identity/invariant rather than the full synthesis, source records or witness inventory. It is a portable authenticated summary, not a full research dossier.
+
+#### 4. Hoshi web harvesting and general user-supplied sources
+
+- `hoshi/harvester.py` uses a domain whitelist and fetches selected extracts/metadata from Wikisource, Sefaria, OpenAlex, Internet Archive and Wikipedia. It strips HTML/script/style content, redacts selected prompt-injection phrases, truncates each source contribution and writes a combined Markdown anchor with URLs and a digest over the sanitized combined text.
+- It does not retain the original HTTP response bytes or complete source documents. Some returned references identify a search/API query rather than a specific immutable source version; source-specific retrieval timestamps and stable provider record IDs are not consistently preserved.
+- Hoshi's autonomous sweep records OpenAlex and Internet Archive metadata/abstract snippets alongside generated synthesis in `data/almanac.json`. The digest is over the synthesis text, not the raw witness documents. The GitHub JSON and Markdown are committed by workflow; Turso receives only the reduced fields described above.
+- Lumen supports manual user-supplied text-file import and checkpoint/backup. No native Reddit or Google Drive ingestion connector was found in the inspected repository trees/code searches. The server ZIP parser is not a ChatGPT-export conversation importer; no `conversations.json` message-level normalization or attachment-lineage pipeline was found. This is a bounded negative finding, not proof that no external connector could be used outside these repositories.
+- Lumen's GitHub repository-context tooling is a bounded context/retrieval surface, not an archival mirror of complete repositories with immutable commit-pinned source records. It should not be counted as durable source ingestion.
+
+#### 5. Hoshi civic harvest → jurisdiction records → civic-ledger
+
+- `hoshi/civic_harvester.py` constructs the EPA request as `https://epa.gov` immediately followed by `COUNTY_NAME/...`, producing a malformed host/path boundary (`https://epa.govCOUNTY_NAME/...`). Its exception handler returns an empty facility list and generates a reconnaissance scaffold.
+- The current committed `canon/CIVIC_17201_COMPENDIUM.md` (blob SHA `e889a0e2bc6185895bc10ab6b3c560dfd474af51`) contains only `[PENDING LIVE FETCH]`, with no live facility rows. The file is dated 2026-12-07.
+- The workflow sets a `SITE_LIMIT` environment variable, but the script's entry point calls `build_compendium(target_fips)` without reading or passing that variable; the workflow's site-limit input is therefore not applied by the inspected implementation.
+- `civic-ledger` reads jurisdiction JSON and the generated compendium from Hoshi's public GitHub `main` branch. It does not query EPA directly. It filters the pending placeholder, so the current source produces zero site rows and the UI itself says to run the Hoshi civic sweep for live rows.
+- Its manual state-record parser extracts contaminant/regulatory keywords into a small in-memory object. It does not preserve the pasted source document, record a source URL or source digest, or retain page/line locations. The clipboard digest covers the derived Lumen handoff payload, not the original state record.
+- **Conclusion:** the civic UI and jurisdiction scaffolding exist, but the current EPA-to-site-row path is not producing live records in the committed artifact inspected. Do not present its current empty dataset as verified live brownfield inventory.
+
+#### 6. Bio-Lattice API → matching → monograph export
+
+- The browser workbench queries external scientific/biomedical sources and distinguishes exact-name matches from candidate matches. Its source ledger records provider/endpoint, request status and retrieval time; returned record identifiers and selected response fields are included in the working monograph.
+- The monograph is a client-side in-memory working object. A canonicalized monograph digest and JSON/Lumen handoff export are available, but the inspected path does not establish a durable raw-response archive or a persistent institutional source registry. The export preserves the constructed monograph, not necessarily the full original provider response bytes or a versioned provider snapshot.
+
+#### 7. TPAC experiment input → event chain → replay → manifest/report
+
+- The inspected `build_reference_run()` is a deterministic smoke experiment: it registers a synthetic resource, schedules a fixed workload and records `measurement=42`. Its event list is held in memory.
+- TPAC creates a native event digest chain, projects events into a replay-specific canonical JSON hash chain, verifies replay, and tests deletion, duplication, reordering and payload mutation.
+- The CI conformance report and manifest include commit SHA, runtime, configuration hash, input hash, event-log hash, expected invariants, observed results, fault-injection results and replay outcome. The workflow runs across Linux, macOS and Windows and uploads JSON artifacts.
+- This is meaningful reproducibility infrastructure for the reference engine, but the current reference input is synthetic. It does not yet demonstrate lineage from real apparatus/sensor raw bytes through calibration and transformation to a published physical result. The extensive TPAC data-lineage specification is a documented target, not proof that this full physical pipeline is implemented.
+
+#### 8. Chronovisor source/witness → analysis → asset/release handoff
+
+- `syncHoshiVault()` fetches the GitHub Contents API listing for Hoshi's `canon/` directory, filters Markdown files, and loads at most 40. It computes a digest over downloaded text and retains filename/title/type/tier/text in in-memory Chronovisor state. It does not pin the fetch to a commit SHA or retain Git blob SHA in the loaded record. Its tier assignment is heuristic; it is not source authentication.
+- The Glyph-Chord add-on implements a real `lumen-chronovisor-bridge` BroadcastChannel. It broadcasts a derived audit payload with target, margin, ledger, active lenses and truncated narrative; the digest covers the target/margin/ledger and only the first 1,200 narrative characters. Lumen computes its own digest for the received derived payload. Neither digest authenticates the original historical witness.
+- Glyph-Chord's `Plant in Hoshi Almanac` function writes to the `LUMEN_ALMANAC_SEEDS` browser `localStorage` key, which Lumen also reads. This is a real same-origin browser handoff, but it is not a direct write to Hoshi's SQLite garden API. Lumen's separate `/api/command` bridge can write to a locally running Hoshi service.
+- Chronovisor's generated entrainment manifest assigns `PROV-*` asset IDs and explicitly marks provenance as requiring a verified primary/scholarly source. The repository currently contains only LICENSE, README, app.js, glyph-chord.js, index.html and lenses.js; no production episode asset directory, release workflow or durable source-linked asset registry was found. Case export does not include the full fetched-anchor inventory.
+
+#### 9. Shared contracts and interoperability
+
+- Four JSON Schemas — `research_mandate.v1`, `research_dossier.v1`, `claim_ledger.v1` and `fource_delta_state.v2` — are byte-identical between `fource-md-kernel/schemas/` and `Lumen/schemas/` (matching Git blob SHAs were verified).
+- The ownership and cross-repository conformance documents in fource-md-kernel remain explicitly proposed. Matching schema bytes do not prove canonical ownership or runtime producer/consumer conformance. Lumen's gate/validator implementations are separate code and are not byte-identical to the kernel implementations inspected. Hoshi does not currently consume these shared schema files in the inspected paths; its Almanac/capsule structures are separate.
+- LKI PR #22's HOSHI-001 envelope remains a proposal and was not used as the basis for this audit. It must be reconciled with the existing kernel contracts and DSSP model before any adoption decision.
+
+### Pass 1 conclusions
+
+1. The ecosystem has real components for source capture, safe parsing, provenance-aware memory, hashed research records, signed summaries, deterministic replay and export. It does **not** yet have one end-to-end, institution-wide lineage chain.
+2. The strongest current preservation surfaces are different in kind: Lumen's browser-local full-text investigation archive; Hoshi's GitHub-committed Almanac JSON/Markdown; Hoshi's SQLite memory/garden database; and TPAC's CI artifact manifests. None alone is a universal source archive.
+3. The largest recurring loss occurs at boundaries: parser preview without persistence; original bytes converted to decoded text; source IDs without publisher/message identity; Almanac projections that drop witnesses/capsules; Chronovisor anchor fetches without commit/blob references; and civic handoffs that hash derived summaries rather than original documents.
+4. No Reddit/Google Drive/ChatGPT-export ingestion pipeline was found in the inspected repositories. Existing generic ZIP parsing is not equivalent to structured ChatGPT conversation ingestion.
+5. The civic harvest path is a concrete blocker: malformed EPA URL construction, ignored `SITE_LIMIT`, and a currently committed pending-fetch compendium mean the civic-ledger currently has no live site rows from this path.
+6. The exact-copy kernel/Lumen schemas are valuable existing work, but proposed ownership and conformance status must remain explicit. No new universal envelope or storage architecture is recommended by this pass.
+
+**Pass 1 disposition:** Complete. Preserve the existing implementations and their boundaries. Carry the concrete lineage gaps into Pass 2/3; do not alter production code during the audit.
 
 ### Pass 2 — Governance, trust, safety, review and execution enforcement
 
@@ -432,16 +538,17 @@ When updating the dossier:
 
 ## 11. Current overall assessment
 
-The organization already contains substantial, distributed infrastructure for research, archival, provenance, mathematical modeling, scientific qualification, governance, simulations and specialized workbenches. The initial assumption that LKI must design a new knowledge system from scratch is not justified.
+The organization already contains substantial, distributed infrastructure for research, archival, provenance, mathematical modeling, scientific qualification, governance, simulations and specialized workbenches. Pass 1 confirms that the assumption LKI must build every capability from scratch is not justified.
 
-The most consequential immediate risks are not a lack of components; they are fragmented lineage, overlapping contracts, inconsistent gate semantics, unclear canonical ownership, and uncertain boundaries between local persistence, service persistence and institutional preservation.
+The most consequential immediate risks are fragmented lineage, lossy projections between existing stores, missing original-source identity, unpersisted parser output, inconsistent gate semantics, unclear canonical ownership and uncertain boundaries between browser-local, service-local, GitHub-committed, remote-database and CI-artifact persistence. The civic data path also contains a concrete ingestion defect.
 
-The right next step is therefore to finish the three audits and map existing capabilities before deciding whether to extend, connect, standardize or retire anything.
+The next step is to complete Passes 2 and 3 before deciding whether to extend, connect, standardize or retire anything. No new universal envelope, archive foundation or repository consolidation is recommended by Pass 1.
 
-**Current status:** 31 repositories inventoried; preliminary implementation review underway; Passes 1–3 incomplete; no ecosystem consolidation decision approved.
+**Current status:** 31 repositories inventoried; Pass 1 complete; Passes 2–3 incomplete; no ecosystem consolidation decision approved.
 
 ---
 
 ## 12. Change log
 
-- **0.1.0 — 2026-12-26:** Initial ecosystem master dossier assembled from preliminary organization-wide reconnaissance. Includes 31-repository inventory, existing capability findings, initial risk register, open-work snapshot and the three-pass audit plan. This is a working baseline and will be extended after each pass.
+- **0.1.0 — 2026-12-26:** Initial ecosystem master dossier assembled from preliminary organization-wide reconnaissance. Includes 31-repository inventory, existing capability findings, initial risk register, open-work snapshot and the three-pass audit plan.
+- **0.2.0 — 2026-12-26:** Completed Pass 1 data-lineage audit. Added nine trace reports, repository commit snapshots, verified ingestion/persistence boundaries, civic-harvest defect, lossy Almanac projections, Chronovisor bridge details, TPAC synthetic-input boundary, Bio-Lattice export boundary, shared-schema comparison and findings ECO-015 through ECO-026.
