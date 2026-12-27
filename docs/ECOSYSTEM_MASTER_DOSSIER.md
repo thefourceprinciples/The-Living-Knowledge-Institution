@@ -1,7 +1,7 @@
 # LKI Ecosystem Master Dossier
 
 **Document ID:** LKI-ECOSYSTEM-MASTER-DOSSIER-001  
-**Version:** 0.2.0  
+**Version:** 0.3.0  
 **Snapshot date:** 2026-12-26  
 **Status:** Working audit record; not an approved architecture or canonical contract  
 **Scope:** All 31 repositories returned by GitHub repository search for thefourceprinciples
@@ -230,28 +230,74 @@ The repository contains a 25-layer historical consistency model and 15 analytica
 
 ### 4.9 CUC/rune implementation divergence
 
-The 32-rune glyph/name table was found in Lumen, Hoshi Engine and Rune Forge. The glyph/name mappings match, but gate semantics differ.
+The 32-rune glyph/name table is present in Lumen, Hoshi Engine and Rune Forge, but the implementations are not semantically interchangeable.
 
-Observed differences include:
+- Lumen JavaScript ToposGuard treats D >= 0.150 as halted. Hoshi and Rune Forge use D > 0.150. Lumen's separate Almanac planting check also uses > 0.150, creating an internal boundary inconsistency with the JavaScript state evaluator.
+- Lumen's JavaScript and Python guard paths explicitly reject non-finite vital values and record an overflow/fallback. Hoshi and Rune Forge use Python max/min clamping without an explicit finite check. In the inspected expression max(0.0, min(1.0, float("nan"))), NaN evaluates to 1.0 in Python, which can become an optimistic maximum score rather than a rejected input.
+- The darkness formulas differ. Lumen JavaScript uses O/E/H/X, lambda, interface mismatch and text penalties; Hoshi uses coherence, constraint, contamination and ambiguity; Rune Forge uses its own C-based expression and fixed offset. A shared threshold number does not make the gates equivalent.
+- Hoshi emits HARMONIA_WITNESS_LOCKED when coherence and constraint scores exceed thresholds; the inspected function does not require a source witness or reviewer identity for that status.
+- Rune Forge's direct compile_rune_envelope tool accepts witness_locked as a caller-supplied boolean. Its evaluator also derives a witness-locked state from caller-supplied O >= 0.99, not an authenticated witness record.
+- Rune Forge's seal_almanac_capsule function creates a SHA-256 content digest; it does not create a cryptographic signer signature. This differs from Hoshi's Ed25519 capsule authentication.
+- Lumen's resolveRuneControlEnvelope labels any nonempty attachedContext as a TIER-A LOCK and allows Almanac writes, without checking that the attachment is an authenticated primary witness. Other Lumen code correctly labels attached material as SYNTHESIS_DERIVED or prospective, so the Tier-A control wording is stronger than the demonstrated provenance.
 
-- Lumen's JavaScript guard halts at D >= 0.150, while Hoshi and Rune Forge use D > 0.150.
-- Lumen explicitly detects non-finite vital values in its guard path; Hoshi's ordinary min/max clamp can allow NaN to survive as a seemingly safe value; Rune Forge lacks explicit finite-value rejection in the inspected envelope path.
-- Hoshi's gate requires coherence/constraint thresholds in a path where Rune Forge declares a Harmonia floor but does not use it in the inspected compiler path.
-- Rune Forge accepts a caller-supplied witness flag. A boolean supplied by a caller is not proof of an independently authenticated witness.
-- Hoshi may emit a witness-locked status from numerical scores. Numerical coherence is not evidence of independent witness identity or review.
-- Lumen's Tier-A classification can be derived from attached, non-quarantined context. Safety status and provenance/authenticity must remain distinct.
+**Interpretation:** Treat CUC scores as implementation-specific diagnostics until normative semantics, finite-value behavior, threshold boundaries, trusted inputs and conformance fixtures are agreed. A score, rune signature or digest is not witness identity, source authenticity or human authorization.
 
-**Interpretation:** These are not yet interchangeable implementations of one verified security boundary. Treat this as a conformance and authority problem, not as permission to rewrite all implementations. Establish normative semantics, threat model, trusted inputs and tests before selecting or changing an owner.
+### 4.10 Lumen quarantine and action-boundary concerns
 
-### 4.10 Lumen quarantine execution-path concern
+Pass 2 traced both the Python kernel service and the browser workbench. They are distinct execution paths.
 
-**Observed concern from main-branch call-path inspection:** ToposGuard.inspectPayload() can classify a prompt as QUARANTINED_VIRION and return allowExecution: false and allowMemoryWrite: false, while the sendMessage() path appears to continue adding the original prompt to chat history and calling the model. The classification restricts selected Hoshi/Almanac write operations but does not appear to stop model execution in this case.
+**Python kernel path:** Lumen's FastAPI /cycle endpoint constructs a LumenKernel and calls kernel.step(). The kernel validates the ledger, runs the regulator and audit checks, and halts before invoking cognitive_fn when inputs or history fail validation. Tests cover NaN/infinite vital values, malformed constraints and a corrupted ledger chain, asserting that the cognitive callback is not called. This is meaningful fail-closed behavior on this endpoint.
 
-This conflicts with the interface description of a zero-throughput sandbox. The severe APOPTOSIS_SEVERED path appears to block execution, but the quarantined path is different.
+**Browser workbench path:** app.js queryModel() calls provider APIs directly (Gemini, Ollama, Groq, OpenRouter and open-core fallback). lumen_addons.js wraps queryModel() with resolveRuneControlEnvelope(), but that wrapper evaluates the state-level D(t) gate; it does not consume the I_V / allowExecution / allowMemoryWrite verdict returned by ToposGuard.inspectPayload(). Therefore an input classified QUARANTINED_VIRION by the interface guard can still reach a provider if the separate D(t) gate does not halt. The wrapper is a real guard, but it is not enforcement of the advertised zero-throughput quarantine state.
 
-**Status:** High-priority observed concern; not yet independently reproduced with a dedicated test. Do not silently treat the prompt-injection/safety label as an execution-enforcement guarantee. Verify all side effects and provider routes before remediation.
+**Observed side-effect ordering:** sendMessage() processes the push repo command before its promptQuarantined checks. pushToGardenRepo() is separately wrapped by a D(t)-based allow_almanac_write check, not the prompt's I_V verdict. Thus a quarantined prompt can still reach a GitHub write when D(t) is otherwise admissible. Queue and recognized Garden commands have local promptQuarantined checks, but those checks do not cover every action.
 
-### 4.11 Civic data lineage question
+**Attached-source reset path:** A quarantined file is represented in attachedFullText / attachedContext with a quarantine capsule and attachedQuarantined flag. The normal model wrapper blocks while the flag remains active because it contributes a Merkstave fault. However resetToposBridge() clears attachedContext, attachedHash and attachedQuarantined but does not clear attachedFullText. sendMessage() can later call selectRelevantContext() on that retained full text after the flag is cleared. This is a concrete stale-quarantine-state concern; a dedicated runtime reproduction is still required.
+
+**OCP limitation:** runOcpDryRun() promotes a quarantined capsule using entropy comparison and keyword/protected-key regular expressions. It does not authenticate source origin, establish semantic safety, or prove that a prompt is inert. It should be treated as a heuristic screening function, not a security sandbox or independent review.
+
+**Test coverage:** Lumen's Python kernel tests exercise the real kernel callback boundary. The browser security suite contains useful static-source checks for bridge inspection, source provenance, backups, and DOM safety, but no test was found that drives a QUARANTINED_VIRION prompt through sendMessage(), push repo, the provider wrapper, or resetToposBridge() and asserts every side effect is blocked. Existing browser E2E tests do not cover these quarantine execution cases.
+
+**Status:** Critical enforcement gap established by source-path inspection; runtime reproduction and remediation remain pending. Do not equate the Python kernel's fail-closed tests with coverage of the separate browser workbench.
+
+### 4.11 Hoshi service authority and local-browser trust boundary
+
+- Hoshi's Flask service binds to 127.0.0.1, which limits direct network exposure. However, TRUSTED_ORIGINS includes the organization's GitHub Pages origin and the opaque origin "null".
+- /api/command accepts POST JSON and calls engine_step() without bearer-token or caller-identity authentication. The route can reach memory and Garden operations. CORS is a browser response policy, not authentication.
+- The loopback binding reduces exposure, but a script executing under the allowlisted GitHub Pages origin can make browser requests to the user's local Hoshi service. This is a local-browser trust-boundary risk, not evidence of a publicly internet-exposed Flask service.
+- /api/files/parse has a bearer-token check when configured and otherwise restricts use to loopback. /api/capsule/import is different: it requires a capsule signed by a key in the configured Ed25519 trust registry and rejects unsigned/untrusted/tampered capsules.
+- Hoshi's memory review function is a database primitive whose docstring explicitly says it does not authenticate its caller. The actor field is a supplied string. No HTTP review endpoint or review-event API was found; /api/memories returns current memory records, not the review/provenance event stream.
+
+### 4.12 Charter, kernel validators and DSSP implementation boundaries
+
+- The Charter of Autonomous Stewardship v0.2 explicitly labels itself proposed language for deliberation. The inspected charter repository has no completed ratification record; its PROVENANCE.md is effectively empty. It is a substantial normative draft, not an adopted executable authority registry.
+- fource-md-kernel's research-mandate gate validates expiry, revocation input, distinct role labels, read-only allowlists, resource limits, release conditions and self-release separation. The authority records are input objects with IDs and role/type strings; the validator does not itself authenticate the human identity behind those IDs or verify a cryptographic mandate signature. Its revoked flag and explicit clock are caller-supplied inputs.
+- The research-dossier gate checks review references, review scope, pass status, membership in a caller-supplied trusted-reviewer set and exclusion from a caller-supplied prohibited set. Its own documentation states that this does not establish the legitimacy of the registry. These are valuable pure validators, not a complete identity, credential, revocation or authorization service.
+- Lumen's visual steward review module similarly validates structure, target digest and actor_id text while explicitly leaving actor identity to an external authority.
+- Hoshi's Ed25519 capsule verification establishes that a trusted key signed a capsule and that its content has not been tampered with. It does not establish that the capsule's claims are true, that the signer has epistemic authority, or that the import should be promoted beyond a seed.
+- DSSP specifies typed claims/evidence/reviews/decisions, separate epistemic and workflow states, contradiction relations, dependency rollback, scientific gates and stewardship qualification. The inspected repository does not yet contain the complete executable claim/gate/event-sourcing engine described in the documents; its executable source and tests primarily implement numerical darkness/simulation and AI-memory benchmark functions. One CI workflow runs only test_darkness_core.py; a second workflow runs the full pytest suite, which still does not instantiate the full documented gate engine.
+- bio-lattice-cuc Q1-Q5 states are simulation-specific lifecycle states. They must not be interpreted as LKI review, human authorization or scientific claim-promotion states.
+
+### 4.13 LKI knowledge-envelope baseline update
+
+LKI PR #22, HOSHI-001, is now merged into main at merge commit 60d121ccfc34705d3f01ef9d31c69842f00a5068b774af97500cffde97a86769. The merged PR adds one file, schemas/knowledge-envelope.v1.schema.json. It is now part of the LKI repository baseline.
+
+The merged schema describes a source-neutral envelope for record identity, type, lifecycle, provenance, classification, relationships and a generic payload. Its own description explicitly says type-specific payload schemas must be added before production ingestion. No fixture suite or payload-specific validator was added by the one-file PR. The envelope also does not itself authenticate origin authors, reviewers or lifecycle transitions; fields such as origin_author and lifecycle.status are descriptive data.
+
+This merge is a repository state change, not evidence that the envelope has been reconciled with fource-md-kernel's proposed ownership contracts or DSSP's richer typed objects and state machines. Treat it as an existing LKI schema baseline to evaluate in Pass 3, not as proof of cross-ecosystem canonical ownership or a complete institutional governance model.
+
+### 4.14 Pass 2 conclusions
+
+1. Strong fail-closed components exist, especially Lumen's Python kernel, fource-md-kernel's mandate/dossier validators, Hoshi's signed-capsule verifier and DSSP's documented gate logic.
+2. Enforcement is fragmented. The browser Lumen workbench, Python Lumen kernel, Hoshi local service and pure contract validators have different trust and action boundaries.
+3. The most important immediate technical concern is that Lumen's I_V quarantine verdict is not enforced at every provider and side-effect boundary. A UI warning or local command check is not a universal execution gate.
+4. Hoshi's review model records review history but does not authenticate the actor or expose a complete steward-review API. Its local command API also relies on a browser-origin trust boundary rather than caller authentication.
+5. CUC/rune scores, signatures and witness labels are not consistent across implementations and do not independently establish witness identity, source authenticity or human authority.
+6. DSSP and the Charter contribute substantial normative design, but must not be mistaken for fully implemented, ratified institutional governance.
+7. The HOSHI-001 envelope has been merged into LKI main, but remains incomplete without type-specific payload validation and reconciliation with existing contracts.
+8. No production code or governance contracts were changed by this audit. The next pass should map the ecosystem-wide capabilities and dependencies before recommending any remediation or consolidation.
+
+**Pass 2 disposition:** Complete as a source/test/workflow audit. Several high-priority findings require dedicated runtime reproduction and should remain open; completion of this audit does not mean the controls are secure or fixed.
 
 Hoshi Engine contains a civic-harvest workflow and jurisdiction/brownfield-oriented artifacts. civic-ledger contains a related user-facing application. The audit has not yet established the complete path from external source through extraction, validation, persistence, display, update and provenance. This is a key target for Pass 1.
 
@@ -282,18 +328,20 @@ The following items were specifically visible during the audit. Recheck live sta
 
 | Repository | Item | Snapshot status / significance |
 |---|---|---|
-| The-Living-Knowledge-Institution | PR #22, “HOSHI-001: establish canonical knowledge record envelope” | Open draft PR at the time checked. Adds schemas/knowledge-envelope.v1.schema.json. Proposal only; not approved or canonical. |
+| The-Living-Knowledge-Institution | PR #22, “HOSHI-001: establish canonical knowledge record envelope” | Merged into main at 60d121c. Adds one generic envelope schema; type-specific payload validation and cross-repository ownership remain unresolved. |
 | charter-of-autonomous-stewardship | PR #10, Stage 1 source inventory | Open review work preserving charter sources and unresolved adoption questions. |
 | Chronovisor | PR #1, production machine work | Open at time checked; includes production manifest/episode artifacts. |
 | nonsofic-obstruction-lab- | PR #6, proof dependency/error work | Open at time checked; inspect proof dependency and error-budget changes. |
 
 The organization-wide open PR count was observed as five in the preceding audit snapshot. The remaining PR was not fully characterized in this dossier and must be enumerated during the next refresh.
 
-### 6.1 HOSHI-001 PR #22 caution
+### 6.1 HOSHI-001 PR #22 — merged baseline, reconciliation still required
 
-The initial knowledge-envelope schema contains a shared record envelope and a payload object. Its description says type-specific payload schemas must validate the payload, but that enforcement and a complete fixture/meta-schema validation suite had not yet been added or verified.
+PR #22 is now merged into main at commit 60d121ccfc34705d3f01ef9d31c69842f00a5068b774af97500cffde97a86769. The merged change adds one file, schemas/knowledge-envelope.v1.schema.json.
 
-The existing fource-md-kernel contracts and DSSP object model are substantial prior work. PR #22 must be reconciled with them before any merge decision. The user has explicitly paused new architecture decisions pending the ecosystem audit. Keep PR #22 separate from this dossier PR.
+The schema is a useful source-neutral envelope for record identity, type, lifecycle, provenance, classification and relationships. Its own description states that type-specific payload schemas must be added before production ingestion. The merged PR did not add payload schemas, fixtures or a runtime validator. It also does not itself authenticate origin authors, reviewers or lifecycle transitions.
+
+Treat this as the current LKI repository baseline. Do not infer from the merge that it is already the canonical cross-repository contract: fource-md-kernel's ownership register remains proposed, and DSSP contains a richer typed scientific/stewardship model. Reconcile those before building production ingestion around the envelope.
 
 ---
 
@@ -305,8 +353,8 @@ The existing fource-md-kernel contracts and DSSP object model are substantial pr
 | ECO-002 | DSSP has a richer typed scientific/stewardship model than the initial LKI envelope proposal. | Critical to knowledge-model design | Verified specification; execution coverage incomplete | Map objects, relations, state semantics and schemas. |
 | ECO-003 | Lumen has a browser-local source archive and research desk; source identity, checkpoint, restore and backup paths are now traced. | High | Verified code paths | Pass 1 complete; assess shared archive options only after Pass 2/3. |
 | ECO-004 | Hoshi Engine has SQLite memory/provenance and Almanac persistence, but its upload parser is explicitly non-persistent and several downstream projections are lossy. | High | Verified code and tests | Preserve this distinction in any future ingestion design; audit authorization in Pass 2. |
-| ECO-005 | CUC/rune gate semantics differ across Lumen, Hoshi and Rune Forge. | Critical | Verified source differences | Define normative behavior and cross-language conformance tests. |
-| ECO-006 | Lumen quarantined prompt path may still invoke the model. | Critical security concern | Code-path observation; reproduction pending | Add targeted test/replay; trace every side effect and provider route. |
+| ECO-005 | CUC/rune gate semantics differ across Lumen, Hoshi and Rune Forge in formula, finite-value handling, threshold boundary and witness semantics. | Critical | Verified source and test comparison | Define normative behavior and adversarial cross-language conformance tests. |
+| ECO-006 | Lumen's I_V quarantine verdict is not enforced by the browser queryModel wrapper or every side-effect boundary; quarantined prompts may still reach providers or GitHub writes when D(t) is otherwise admissible. | Critical security concern | Verified call-path inspection; runtime reproduction pending | Add end-to-end tests for prompt/file quarantine, provider calls, GitHub writes and reset behavior before remediation.
 | ECO-007 | CUCFS is buildable and has meaningful tests, but is not production-certified. | High | Verified code and CI snapshot | Test crash recovery, corruption, format stability and operational restore. |
 | ECO-008 | TPAC reference replay and manifests are CI-verifiable, but the inspected reference input is synthetic (measurement 42), not a physical observation stream. | Medium/high | Verified code, tests and workflow | Independent physical-data lineage remains a separate question. |
 | ECO-009 | Chronovisor fetches a bounded Hoshi canon subset and has a real Glyph-Chord BroadcastChannel bridge, but source commit identity and a production release pipeline are not established. | Medium/high | Verified source; production release unknown | Treat generated asset-ledger IDs as placeholders until linked to actual source assets. |
@@ -318,15 +366,29 @@ The existing fource-md-kernel contracts and DSSP object model are substantial pr
 | ECO-015 | Lumen's browser Research Desk retains decoded source text and guarded text separately, links checkpoints to source IDs, and re-quarantines backup sources on restore; its archive and backup scope remain browser-local/per-investigation. | High | Verified code paths | Evaluate complete archive export and durable shared storage only after remaining passes. |
 | ECO-016 | Lumen and Hoshi share an identical file parser that hashes and previews uploads but explicitly does not persist them; generic ZIP parsing is not structured ChatGPT-export ingestion. | High | Verified identical blob SHA and tests | Keep parser capability distinct from archive ingestion; design no replacement before audit completion. |
 | ECO-017 | Hoshi Almanac JSON, SQLite garden, Turso and signed capsules are lossy projections with different fields and digest scopes; GitHub JSON is currently the richest inspected record. | High | Verified code and current artifact | Preserve projection lineage and define explicit export/retrieval semantics in Pass 3. |
-| ECO-018 | Hoshi conversation memory often has an empty source_ref; the Lumen consumer displays only a small subset of memory fields and no provenance-event history. | High | Verified source paths | Trace authorization and event access in Pass 2. |
+| ECO-018 | Hoshi memory review actor identity is not authenticated by the database primitive, and no HTTP review/event API was found; Lumen's memory consumer omits provenance/review history. | High | Verified source and route inventory | Design a separately authenticated review service only after Pass 3. |
 | ECO-019 | Chronovisor's real BroadcastChannel bridge carries derived/truncated audit payloads; its Hoshi Almanac handoff is browser localStorage, not Hoshi SQLite. | Medium/high | Verified source paths | Preserve the distinction between browser handoff, service write and original-source provenance. |
 | ECO-020 | Chronovisor's Hoshi anchor sync is bounded to 40 Markdown files without commit/blob pinning; its generated asset manifest has placeholder source requirements and no repository release pipeline was found. | High | Verified repository tree and source | Treat source tiers and generated PROV IDs as provisional until linked to source assets. |
 | ECO-021 | Bio-Lattice records API metadata and candidate/exact matching in a client-side monograph but does not establish durable raw provider-response preservation. | Medium/high | Verified source inspection | Evaluate versioned provider snapshots and persistent source records in Pass 3. |
 | ECO-022 | TPAC's reference manifest/replay pipeline is CI-backed, but its inspected reference run uses synthetic fixed input rather than raw physical measurement lineage. | Medium/high | Verified source and workflow | Keep software reproducibility separate from physical validation. |
-| ECO-023 | Kernel/Lumen shared schemas are byte-identical, but ownership/conformance remain proposed and gate implementations differ; Hoshi uses separate structures. | Critical to contract decisions | Verified blob SHAs and source comparison | Reconcile before adopting any shared envelope. |
+| ECO-023 | Kernel/Lumen shared schemas are byte-identical, but ownership/conformance remain proposed and gate implementations differ; Hoshi uses separate structures. | Critical to contract decisions | Verified blob SHAs and source comparison | Reconcile against the now-merged LKI envelope in Pass 3. |
 | ECO-024 | Hoshi civic harvester's EPA URL is malformed, the configured site-limit input is unused, and the current committed compendium contains only a pending-fetch placeholder. | Critical | Verified source and committed artifact | Repair and test only after audit; do not rely on current civic site rows. |
 | ECO-025 | Civic-ledger reads static Hoshi GitHub artifacts and manual pasted text; it does not preserve the original pasted record or its page/line/source identity. | High | Verified source path | Define source-level provenance and exact location capture as a future requirement. |
 | ECO-026 | No native Reddit or Google Drive ingestion connector or ChatGPT conversation-export normalizer was found in the inspected repository trees/code searches. | High | Bounded negative finding | Recheck if new connector code or external integration is introduced. |
+| ECO-027 | Lumen's browser queryModel wrapper enforces state-level D(t) but does not consume ToposGuard.inspectPayload() I_V / allowExecution verdicts; prompt quarantine is therefore not a universal model-execution boundary. | Critical | Verified call-path inspection; runtime test absent | Add central execution gate and end-to-end tests before relying on quarantine. |
+| ECO-028 | Lumen handles push repo before prompt-quarantine checks, and the repository-write wrapper checks D(t)/allow_almanac_write rather than the prompt's I_V verdict. | Critical | Verified call-path inspection | Test and enforce quarantine at every write/dispatch boundary. |
+| ECO-029 | Lumen resetToposBridge clears attachedContext/hash/quarantine flag but leaves attachedFullText; a later sendMessage can retrieve that stale content after the flag is cleared. | High | Verified source path; runtime reproduction pending | Clear or re-quarantine all representations and test reset/reload paths. |
+| ECO-030 | Lumen's OCP dry-run promotion uses entropy and keyword/protected-key heuristics; it does not authenticate origin or establish semantic safety. | High | Verified implementation | Treat as heuristic triage, not sandbox, authentication or independent review. |
+| ECO-031 | Lumen's Python /cycle endpoint uses a genuinely fail-closed LumenKernel, but the browser workbench sends provider requests through a separate JavaScript path. | Critical architecture boundary | Verified API and UI source paths | Make enforcement parity explicit and test both execution surfaces. |
+| ECO-032 | Hoshi /api/command has no caller authentication; loopback binding limits network exposure, but the allowlisted GitHub Pages origin can make browser requests to the local service. | High | Verified route, CORS and bind configuration | Add authenticated, scoped local commands and origin/CSRF protections. |
+| ECO-033 | Hoshi record_memory_review requires actor/rationale fields but explicitly does not authenticate the caller; no steward-review HTTP endpoint or event API was found. | High | Verified database primitive and route inventory | Separate identity, authorization and review-event access from DB validation. |
+| ECO-034 | Hoshi capsule import has strong Ed25519 signer/key verification tests, but signature authenticity does not establish claim truth or epistemic authority. | Medium/high | Verified implementation and adversarial tests | Preserve authenticity/epistemic/authorization distinctions. |
+| ECO-035 | Hoshi and Rune Forge Python clamps do not reject non-finite values; NaN becomes 1.0 in the inspected max/min expression and may yield optimistic gate scores. | Critical | Verified source and Python evaluation | Add finite-value rejection and adversarial NaN/Infinity tests. |
+| ECO-036 | Rune Forge accepts caller-supplied witness_locked booleans and its capsule seal is a SHA-256 digest, not a signer signature; Hoshi's witness-locked label is score-derived. | Critical | Verified source paths | Require authenticated witness records and use cryptographic signatures only for signer authenticity. |
+| ECO-037 | Kernel mandate/dossier validators and Lumen visual-review helpers validate structure and supplied authority IDs but do not authenticate human identity or registry legitimacy themselves. | High | Verified validator source/tests | Connect to an external identity/trust registry before treating records as authorization. |
+| ECO-038 | DSSP's detailed claim/gate/event-sourcing model is substantially normative; the inspected executable repository does not implement the complete documented gate engine. | High | Verified repository tree, source and CI workflows | Keep documentation maturity separate from executable governance maturity. |
+| ECO-039 | Charter v0.2 remains explicitly proposed; no completed ratification evidence was found in the inspected charter repository. | High | Verified draft status and repository tree | Establish adoption, amendment, authority and revocation records before treating it as binding governance. |
+| ECO-040 | LKI HOSHI-001 PR #22 has since merged, adding a generic knowledge envelope, but no type-specific payload schemas or conformance fixtures; cross-repository canonical ownership remains unresolved. | Critical to contract decisions | Verified merged PR and main-branch schema | Reconcile with kernel and DSSP in Pass 3 before adding ingestion code. |
 
 ---
 
@@ -468,9 +530,95 @@ Required comparisons:
 
 For every gate, record: threat model; trusted inputs; enforcement location; bypass routes; authority source; state transition; audit event; rollback; test coverage; and known failure modes.
 
-**Pass 2 status:** Not yet started as a systematic pass. Preliminary differences and one high-priority Lumen execution-path concern are recorded above.
+**Pass 2 status:** COMPLETED on 2026-12-26 as a source/test/workflow audit. Runtime reproductions remain open for several high-priority findings.
 
-**Pass 2 report:** To be appended here after execution.
+### Pass 2 — Governance, trust, safety, review and execution enforcement
+
+**Question:** Where are policy and authority actually enforced, and where are they only described, inferred or represented by data fields?
+
+Required comparisons:
+
+1. Charter articles, amendment/adoption/ratification, steward authority and revocation.
+2. fource-md-kernel contract ownership, claim ledger, research mandate/dossier gates and conformance framework.
+3. DSSP epistemic states, workflow states, evidence relations, contradiction handling, dependency rollback, qualification and stewardship.
+4. Lumen ToposGuard, kernel/regulator, pre-inference checks, quarantine, model-provider routing, browser side effects, Hoshi writes and steward review.
+5. Hoshi provenance events, review states, verification and promotion transitions.
+6. Rune Forge and Hoshi CUC gates, Lumen JavaScript/Python guard, bio-lattice-cuc simulation states and related CUC implementations.
+7. Distinguish content safety; source authenticity; witness identity; epistemic support; human review; authorization; execution permission; memory-write permission; canonical promotion.
+8. Test non-finite values, malformed identities, forged booleans, replay, stale states, partial failure, provider fallback, network failure, concurrency and revocation.
+9. Determine whether tests exercise the real call path or only isolated helpers.
+
+For every gate, record: threat model; trusted inputs; enforcement location; bypass routes; authority source; state transition; audit event; rollback; test coverage; and known failure modes.
+
+The 32-rune glyph/name table is present in Lumen, Hoshi Engine and Rune Forge, but the implementations are not semantically interchangeable.
+
+- Lumen JavaScript ToposGuard treats D >= 0.150 as halted. Hoshi and Rune Forge use D > 0.150. Lumen's separate Almanac planting check also uses > 0.150, creating an internal boundary inconsistency with the JavaScript state evaluator.
+- Lumen's JavaScript and Python guard paths explicitly reject non-finite vital values and record an overflow/fallback. Hoshi and Rune Forge use Python max/min clamping without an explicit finite check. In the inspected expression max(0.0, min(1.0, float("nan"))), NaN evaluates to 1.0 in Python, which can become an optimistic maximum score rather than a rejected input.
+- The darkness formulas differ. Lumen JavaScript uses O/E/H/X, lambda, interface mismatch and text penalties; Hoshi uses coherence, constraint, contamination and ambiguity; Rune Forge uses its own C-based expression and fixed offset. A shared threshold number does not make the gates equivalent.
+- Hoshi emits HARMONIA_WITNESS_LOCKED when coherence and constraint scores exceed thresholds; the inspected function does not require a source witness or reviewer identity for that status.
+- Rune Forge's direct compile_rune_envelope tool accepts witness_locked as a caller-supplied boolean. Its evaluator also derives a witness-locked state from caller-supplied O >= 0.99, not an authenticated witness record.
+- Rune Forge's seal_almanac_capsule function creates a SHA-256 content digest; it does not create a cryptographic signer signature. This differs from Hoshi's Ed25519 capsule authentication.
+- Lumen's resolveRuneControlEnvelope labels any nonempty attachedContext as a TIER-A LOCK and allows Almanac writes, without checking that the attachment is an authenticated primary witness. Other Lumen code correctly labels attached material as SYNTHESIS_DERIVED or prospective, so the Tier-A control wording is stronger than the demonstrated provenance.
+
+**Interpretation:** Treat CUC scores as implementation-specific diagnostics until normative semantics, finite-value behavior, threshold boundaries, trusted inputs and conformance fixtures are agreed. A score, rune signature or digest is not witness identity, source authenticity or human authorization.
+
+### 4.10 Lumen quarantine and action-boundary concerns
+
+Pass 2 traced both the Python kernel service and the browser workbench. They are distinct execution paths.
+
+**Python kernel path:** Lumen's FastAPI /cycle endpoint constructs a LumenKernel and calls kernel.step(). The kernel validates the ledger, runs the regulator and audit checks, and halts before invoking cognitive_fn when inputs or history fail validation. Tests cover NaN/infinite vital values, malformed constraints and a corrupted ledger chain, asserting that the cognitive callback is not called. This is meaningful fail-closed behavior on this endpoint.
+
+**Browser workbench path:** app.js queryModel() calls provider APIs directly (Gemini, Ollama, Groq, OpenRouter and open-core fallback). lumen_addons.js wraps queryModel() with resolveRuneControlEnvelope(), but that wrapper evaluates the state-level D(t) gate; it does not consume the I_V / allowExecution / allowMemoryWrite verdict returned by ToposGuard.inspectPayload(). Therefore an input classified QUARANTINED_VIRION by the interface guard can still reach a provider if the separate D(t) gate does not halt. The wrapper is a real guard, but it is not enforcement of the advertised zero-throughput quarantine state.
+
+**Observed side-effect ordering:** sendMessage() processes the push repo command before its promptQuarantined checks. pushToGardenRepo() is separately wrapped by a D(t)-based allow_almanac_write check, not the prompt's I_V verdict. Thus a quarantined prompt can still reach a GitHub write when D(t) is otherwise admissible. Queue and recognized Garden commands have local promptQuarantined checks, but those checks do not cover every action.
+
+**Attached-source reset path:** A quarantined file is represented in attachedFullText / attachedContext with a quarantine capsule and attachedQuarantined flag. The normal model wrapper blocks while the flag remains active because it contributes a Merkstave fault. However resetToposBridge() clears attachedContext, attachedHash and attachedQuarantined but does not clear attachedFullText. sendMessage() can later call selectRelevantContext() on that retained full text after the flag is cleared. This is a concrete stale-quarantine-state concern; a dedicated runtime reproduction is still required.
+
+**OCP limitation:** runOcpDryRun() promotes a quarantined capsule using entropy comparison and keyword/protected-key regular expressions. It does not authenticate source origin, establish semantic safety, or prove that a prompt is inert. It should be treated as a heuristic screening function, not a security sandbox or independent review.
+
+**Test coverage:** Lumen's Python kernel tests exercise the real kernel callback boundary. The browser security suite contains useful static-source checks for bridge inspection, source provenance, backups, and DOM safety, but no test was found that drives a QUARANTINED_VIRION prompt through sendMessage(), push repo, the provider wrapper, or resetToposBridge() and asserts every side effect is blocked. Existing browser E2E tests do not cover these quarantine execution cases.
+
+**Status:** Critical enforcement gap established by source-path inspection; runtime reproduction and remediation remain pending. Do not equate the Python kernel's fail-closed tests with coverage of the separate browser workbench.
+
+### 4.11 Hoshi service authority and local-browser trust boundary
+
+- Hoshi's Flask service binds to 127.0.0.1, which limits direct network exposure. However, TRUSTED_ORIGINS includes the organization's GitHub Pages origin and the opaque origin "null".
+- /api/command accepts POST JSON and calls engine_step() without bearer-token or caller-identity authentication. The route can reach memory and Garden operations. CORS is a browser response policy, not authentication.
+- The loopback binding reduces exposure, but a script executing under the allowlisted GitHub Pages origin can make browser requests to the user's local Hoshi service. This is a local-browser trust-boundary risk, not evidence of a publicly internet-exposed Flask service.
+- /api/files/parse has a bearer-token check when configured and otherwise restricts use to loopback. /api/capsule/import is different: it requires a capsule signed by a key in the configured Ed25519 trust registry and rejects unsigned/untrusted/tampered capsules.
+- Hoshi's memory review function is a database primitive whose docstring explicitly says it does not authenticate its caller. The actor field is a supplied string. No HTTP review endpoint or review-event API was found; /api/memories returns current memory records, not the review/provenance event stream.
+
+### 4.12 Charter, kernel validators and DSSP implementation boundaries
+
+- The Charter of Autonomous Stewardship v0.2 explicitly labels itself proposed language for deliberation. The inspected charter repository has no completed ratification record; its PROVENANCE.md is effectively empty. It is a substantial normative draft, not an adopted executable authority registry.
+- fource-md-kernel's research-mandate gate validates expiry, revocation input, distinct role labels, read-only allowlists, resource limits, release conditions and self-release separation. The authority records are input objects with IDs and role/type strings; the validator does not itself authenticate the human identity behind those IDs or verify a cryptographic mandate signature. Its revoked flag and explicit clock are caller-supplied inputs.
+- The research-dossier gate checks review references, review scope, pass status, membership in a caller-supplied trusted-reviewer set and exclusion from a caller-supplied prohibited set. Its own documentation states that this does not establish the legitimacy of the registry. These are valuable pure validators, not a complete identity, credential, revocation or authorization service.
+- Lumen's visual steward review module similarly validates structure, target digest and actor_id text while explicitly leaving actor identity to an external authority.
+- Hoshi's Ed25519 capsule verification establishes that a trusted key signed a capsule and that its content has not been tampered with. It does not establish that the capsule's claims are true, that the signer has epistemic authority, or that the import should be promoted beyond a seed.
+- DSSP specifies typed claims/evidence/reviews/decisions, separate epistemic and workflow states, contradiction relations, dependency rollback, scientific gates and stewardship qualification. The inspected repository does not yet contain the complete executable claim/gate/event-sourcing engine described in the documents; its executable source and tests primarily implement numerical darkness/simulation and AI-memory benchmark functions. One CI workflow runs only test_darkness_core.py; a second workflow runs the full pytest suite, which still does not instantiate the full documented gate engine.
+- bio-lattice-cuc Q1-Q5 states are simulation-specific lifecycle states. They must not be interpreted as LKI review, human authorization or scientific claim-promotion states.
+
+### 4.13 LKI knowledge-envelope baseline update
+
+LKI PR #22, HOSHI-001, is now merged into main at merge commit 60d121ccfc34705d3f01ef9d31c69842f00a5068b774af97500cffde97a86769. The merged PR adds one file, schemas/knowledge-envelope.v1.schema.json. It is now part of the LKI repository baseline.
+
+The merged schema describes a source-neutral envelope for record identity, type, lifecycle, provenance, classification, relationships and a generic payload. Its own description explicitly says type-specific payload schemas must be added before production ingestion. No fixture suite or payload-specific validator was added by the one-file PR. The envelope also does not itself authenticate origin authors, reviewers or lifecycle transitions; fields such as origin_author and lifecycle.status are descriptive data.
+
+This merge is a repository state change, not evidence that the envelope has been reconciled with fource-md-kernel's proposed ownership contracts or DSSP's richer typed objects and state machines. Treat it as an existing LKI schema baseline to evaluate in Pass 3, not as proof of cross-ecosystem canonical ownership or a complete institutional governance model.
+
+### 4.14 Pass 2 conclusions
+
+1. Strong fail-closed components exist, especially Lumen's Python kernel, fource-md-kernel's mandate/dossier validators, Hoshi's signed-capsule verifier and DSSP's documented gate logic.
+2. Enforcement is fragmented. The browser Lumen workbench, Python Lumen kernel, Hoshi local service and pure contract validators have different trust and action boundaries.
+3. The most important immediate technical concern is that Lumen's I_V quarantine verdict is not enforced at every provider and side-effect boundary. A UI warning or local command check is not a universal execution gate.
+4. Hoshi's review model records review history but does not authenticate the actor or expose a complete steward-review API. Its local command API also relies on a browser-origin trust boundary rather than caller authentication.
+5. CUC/rune scores, signatures and witness labels are not consistent across implementations and do not independently establish witness identity, source authenticity or human authority.
+6. DSSP and the Charter contribute substantial normative design, but must not be mistaken for fully implemented, ratified institutional governance.
+7. The HOSHI-001 envelope has been merged into LKI main, but remains incomplete without type-specific payload validation and reconciliation with existing contracts.
+8. No production code or governance contracts were changed by this audit. The next pass should map the ecosystem-wide capabilities and dependencies before recommending any remediation or consolidation.
+
+**Pass 2 disposition:** Complete as a source/test/workflow audit. Several high-priority findings require dedicated runtime reproduction and should remain open; completion of this audit does not mean the controls are secure or fixed.
+
 
 ### Pass 3 — Capability map, dependencies, duplication and consolidation options
 
@@ -540,11 +688,13 @@ When updating the dossier:
 
 The organization already contains substantial, distributed infrastructure for research, archival, provenance, mathematical modeling, scientific qualification, governance, simulations and specialized workbenches. Pass 1 confirms that the assumption LKI must build every capability from scratch is not justified.
 
-The most consequential immediate risks are fragmented lineage, lossy projections between existing stores, missing original-source identity, unpersisted parser output, inconsistent gate semantics, unclear canonical ownership and uncertain boundaries between browser-local, service-local, GitHub-committed, remote-database and CI-artifact persistence. The civic data path also contains a concrete ingestion defect.
+The most consequential immediate risks are fragmented lineage, lossy projections, missing original-source identity, unpersisted parser output, inconsistent gate semantics, incomplete action-boundary enforcement, unauthenticated local/review actions, unclear canonical ownership and uncertain persistence boundaries. The civic data path also contains a concrete ingestion defect.
 
-The next step is to complete Passes 2 and 3 before deciding whether to extend, connect, standardize or retire anything. No new universal envelope, archive foundation or repository consolidation is recommended by Pass 1.
+Pass 2 confirms that strong fail-closed components exist, but their protections are not uniformly connected across the browser workbench, Python kernel, Hoshi local service and governance validators. The most urgent security work is to reproduce and close Lumen's quarantine/action-boundary gaps and establish authenticated Hoshi local command and review paths. These should be addressed only after the remaining ecosystem capability/dependency audit clarifies the right owner and integration boundary.
 
-**Current status:** 31 repositories inventoried; Pass 1 complete; Passes 2–3 incomplete; no ecosystem consolidation decision approved.
+The LKI HOSHI-001 envelope is now merged as a repository baseline, but it is not yet a complete production record model or a demonstrated cross-repository canonical contract. No consolidation or replacement decision is approved.
+
+**Current status:** 31 repositories inventoried; Passes 1 and 2 complete; Pass 3 incomplete; no ecosystem consolidation decision approved.
 
 ---
 
@@ -552,3 +702,4 @@ The next step is to complete Passes 2 and 3 before deciding whether to extend, c
 
 - **0.1.0 — 2026-12-26:** Initial ecosystem master dossier assembled from preliminary organization-wide reconnaissance. Includes 31-repository inventory, existing capability findings, initial risk register, open-work snapshot and the three-pass audit plan.
 - **0.2.0 — 2026-12-26:** Completed Pass 1 data-lineage audit. Added nine trace reports, repository commit snapshots, verified ingestion/persistence boundaries, civic-harvest defect, lossy Almanac projections, Chronovisor bridge details, TPAC synthetic-input boundary, Bio-Lattice export boundary, shared-schema comparison and findings ECO-015 through ECO-026.
+- **0.3.0 — 2026-12-26:** Completed Pass 2 governance/trust/safety/execution audit. Added findings ECO-027 through ECO-040; distinguished Lumen's Python kernel from browser provider execution; traced quarantine, reset, OCP, Hoshi local API/review trust boundaries, finite-value and threshold divergences, pure validator limitations, DSSP implementation maturity, Charter proposal status, and the newly merged HOSHI-001 envelope.
