@@ -300,6 +300,157 @@ This merge is a repository state change, not evidence that the envelope has been
 **Pass 2 disposition:** Complete as a source/test/workflow audit. Several high-priority findings require dedicated runtime reproduction and should remain open; completion of this audit does not mean the controls are secure or fixed.
 
 
+
+### 4.15 Pass 3 capability and maturity map — all 31 repositories
+
+**Method and confidence:** On 2026-12-26/27, checked repository metadata, default branch, archived flag, latest commit, root contents and recursive Git tree for all 31 repositories. Inspected selected READMEs, source, schemas, tests and workflows where present. Maturity labels describe evidence observed, not a quality ranking: *integrated/CI-tested*, *prototype/CI-tested*, *application/deployment-only*, *specification/research record*, or *minimal/dormant*. A passing software test does not establish scientific validity; a Pages deployment does not establish behavioral testing.
+
+| Repository | Capability evidenced | Maturity / key limitation | Main SHA |
+|---|---|---|---|
+| `Clavicula-Lumenosi-` | Standalone symbolic/ledger browser model and historical-framework visualization. | HTML/JS application; Node workflows, no test directory. README explicitly bounds historical/supernatural claims. | `4e84924b20e1` |
+| `clavis-harmonica` | Harmonic/material coherence research, stoichiometric parser and falsifier suite. | Python package, falsifier test and passing CI; physical/material validity remains separate. | `66496581b89e` |
+| `coherence-under-constraint` | CUC v0.2 research framework, core, experiments and simulations. | Python source, one main test module and two workflows; latest main validation passed. | `78b64beed18e` |
+| `fource-md-kernel` | Shared schemas, Fource algebra, mandate/dossier gates, conformance fixtures and CAD contracts. | Python library with multiple focused tests/fixtures; latest main CI passed. Contract ownership remains proposed. | `3b9fcb5551a7` |
+| `Divination-Atlas` | No substantive capability established. | Default tree contains only `.gitkeep`; no README, tests, workflow or executable artifact. | `8819130ce158` |
+| `cuc-habitat` | Stateful synthetic world and agent benchmark for CUC behavior. | Python CLI, studies/results and two test modules; latest CI passed. Benchmark is not consciousness evidence. | `ade9f44e1308` |
+| `stewarded-stochastic-intelligence` | Probabilistic proposal, claim DAG, retrieval, validation, action gate and domain adapters. | Shared `ssi_core`, four adapters and six test modules; latest CI passed. External identity/authority services remain outside its demonstrated boundary. | `30eff0c7e48a` |
+| `Lumen` | Browser research workbench, Python API/kernel, provider orchestration, local archive, ToposGuard, steward and CAD interfaces. | Largest active app; six workflows and extensive Python/JS/E2E tests. Core CI and gatekeep passed; heartbeat failed. Browser/Python enforcement differs (Pass 2). | `391a4272d2de` |
+| `hoshi-engine` | Local-first Flask/SQLite archive, ingestion/harvest, Almanac, memory, civic research and signed capsules. | Python service, four workflows, seven test modules; latest sweep and Pages passed. Local caller/review authority gaps remain. | `f7b7bc050ac6` |
+| `hte-resonance-observatory` | Materials/metrology workbench, MDS/LOOCV research, Python atlas and TPAC replay/reproducibility. | Browser/Python app, two workflows and ten test modules; latest rigor CI and Pages passed. TPAC reference input is synthetic. | `e6359ab8d1b0` |
+| `darkness-functional` | Darkness Functional numerical core and DSSP specifications/research. | Python source and two test modules; latest workflows passed. Full documented DSSP claim/gate engine not found in inspected source. | `d00360fb1856` |
+| `The-Living-Knowledge-Institution` | Institutional architecture, CUCFS v2.1 Rust storage prototype, knowledge-envelope schema and audit dossier. | Rust implementation with smoke/round-trip tests; current ingest/parse workflow passed. Envelope is generic, not payload-complete. | `a9d9bf425d7c` |
+| `fource-cuc-core` | Python Fource algebra/CUC core and `.cuc` CLI example. | Package, one test module and multi-version Python CI; latest main CI passed. | `20e68103f0b7` |
+| `bio-lattice-cuc` | Coupled bioelectric/epigenetic tissue simulation, P2P BroadcastChannel and SHA-256 capsule functions. | TypeScript/Vite app and deploy workflow; no separate tests directory or behavioral test workflow found. Deployed prototype, not independently biophysically validated. | `b8a1c0296b0b` |
+| `rune-forge` | 32-rune CUC gate compiler and MCP server/capsule tool. | Small Python implementation and Docker/MCP metadata; no tests or CI found. Prototype; witness and gate semantics diverge (Pass 2). | `4dd9d8019267` |
+| `.github` | Organization profile and shared GitHub metadata. | Small configuration/content repository; no application or tests. | `28cb643f00cb` |
+| `charter-of-autonomous-stewardship` | Charter, governance proposals, provenance and adoption records. | Extensive documents; no executable tests/workflows. Charter v0.2 remains proposed; no ratification evidence found. | `df77a7ddfeca` |
+| `Chronovisor` | Browser historical-analysis/episode interface with Hoshi source fetch and Lumen BroadcastChannel bridge. | Six-file JS/browser app; no tests/workflow. Source pinning and production release pipeline incomplete. | `2c0c98943e59` |
+| `fource-a-coherence-math` | Constrained algebra, sheaf/tropical methods, simulations, curriculum and research papers. | Python package, thirteen test modules and five workflows. Latest main CI failed in pytest; Pages deployment passed. | `8eb600529495` |
+| `fource-script-gates` | Browser script/glyph gate packs and shared JavaScript core. | Small static/browser codebase; no tests/workflow. | `b6a2e6ef9d12` |
+| `fource-a-observatory` | Browser observatory and Python/JSON research packs. | Small HTML/Python artifact; no tests/CI. | `72ccb76a8f07` |
+| `civic-ledger` | Browser civic/jurisdiction interface consuming Hoshi public artifacts. | Five-file JS app; no tests/CI. Current producer path has no live site rows (ECO-024/025). | `537e396a6044` |
+| `bio-lattice` | Standalone browser Bio-Lattice interface. | Five-file HTML/JS/CSS app; no tests/CI. Distinct from newer `bio-lattice-cuc` simulation. | `8503731a4a2c` |
+| `aero-scale-diag` | Python/browser CFD scale-redistribution diagnostic and benchmark. | Python module, one test module and CI; Pages passed, latest CI failed. Independent physical validation remains open. | `59ad074b9e50` |
+| `nonsofic-obstruction-lab-` | Reproducibility-first mathematical proof investigation and Lean/certificate lineage. | Staged research directories and one reproduction workflow; no conventional tests directory and no run observed. No new theorem claimed. | `4cc76c2b2c4e` |
+| `oracle-astrolabe` | Minimal browser astrolabe interface. | Four-file static artifact; no tests/workflow. | `bdf4539e778b` |
+| `UFT-Astronomical-Clock` | Single-page astronomical clock artifact. | Two tracked files, no tests/workflow; last commit 2025-11-25. Minimal/dormant. | `ed8a0a2bfa77` |
+| `Entropic-Boundary-Cosmology` | EBC-SIM-001 classical toy simulator and manuscript/research scaffold. | Python/browser simulation and one test module; latest Python 3.10/3.11/3.12 test matrix failed. | `da7b1a0fa761` |
+| `Hoshi` (archived) | Earlier Hoshi predecessor documentation and lineage. | GitHub reports archived; current tree is README/docs. Historical artifact, not active service. | `7f622eaa226a` |
+| `hte-triple-engine` (archived) | Earlier HTE browser engine and documentation. | GitHub reports archived; static HTML/JS/docs, no tests/workflows. Historical HTE lineage. | `c5e4d471483d` |
+| `cad01-aperture-observatory` | CAD, firmware, telemetry, simulation and K-Score pipeline for a benchtop testbed. | Python/CAD/firmware tree, one test module and CI; verification and Pages passed. Physical calibration remains separate. | `ecc0e6307f82` |
+
+**Capability-map result:** these 31 repositories fall into at least six different classes: shared libraries/contracts; integrated applications/services; scientific/mathematical research engines; simulation/benchmark environments; specialized static workbenches; and historical/specification archives. They are not 31 interchangeable modules.
+
+### 4.16 Dependency and integration graph
+
+| Source | Destination | Observed mechanism | Boundary / limitation |
+|---|---|---|---|
+| Lumen | Hoshi Engine | Browser/API calls to local Hoshi service; Almanac/memory retrieval; command/write bridge. | Browser archive, loopback service and Hoshi DB are separate stores; caller/review limitations in ECO-032/033. |
+| Lumen | Model providers | JavaScript provider routing and Python service integrations. | Browser and Python kernel have different enforcement boundaries (ECO-027/031). |
+| Lumen ↔ fource-md-kernel | Four byte-identical JSON Schema files. | Matching bytes do not prove canonical owner or runtime semantic parity. |
+| Lumen ↔ Hoshi Engine | Identical `file_ingest.py` parser blob. | Extraction/preview only; no durable upload persistence. |
+| Hoshi Engine | HTE Observatory | HTE workbench reads Hoshi-published OpenAlex/Almanac candidate artifacts. | GitHub artifact projection, not a live authenticated DB query or commit-pinned source stream. |
+| Hoshi Engine | Chronovisor | Chronovisor fetches up to 40 Markdown files from Hoshi `canon/` via GitHub Contents API. | Not pinned to commit/blob SHA; tier assignment is heuristic. |
+| Chronovisor | Lumen | Same-origin BroadcastChannel derived audit payload and browser localStorage seed handoff. | Derived/truncated data; localStorage handoff is not a direct Hoshi SQLite write or witness authentication. |
+| Hoshi Engine | civic-ledger | Public GitHub jurisdiction JSON and civic compendium consumed by browser app. | Current compendium is a pending-fetch placeholder; malformed EPA URL prevents live site rows. |
+| fource-a-coherence-math | bio-lattice-cuc | Explicit foundational-math relationship and linked workbench. | Linkage does not prove the browser app imports/version-pins the Python package. |
+| bio-lattice-cuc | Other browser tabs | BroadcastChannel multi-sheet coupling. | Same-origin coordination, not durable distributed storage or authenticated peer networking. |
+| HTE Observatory | fource-md-kernel | SHA/provenance exports and shared research/contract references. | No complete kernel-mediated validation path established. |
+| Lumen | CAD/hardware research | CAD spec contract, bridge and workbench modules; related CAD01 repository. | No end-to-end Lumen-to-CAD01 physical actuation/measurement loop verified. |
+| LKI | CUCFS storage | Rust CUCFS v2.1 implementation, round-trip/smoke tests and ingest/parse workflow. | Storage prototype is distinct from JSON envelope and other repositories' stores. |
+| SSI | Domain adapters | Four adapters share `ssi_core` proposal/claim/retrieval/validation/action-gate engine. | No production integration into Lumen/Hoshi or shared durable LKI store found. |
+| HTE Observatory | TPAC | TPAC engine, manifest, replay and CI artifacts internal to the observatory repository. | Reference input is synthetic, not instrument raw data. |
+
+**Graph result:** the strongest observed runtime spine is Lumen ↔ Hoshi plus one-way artifact and browser bridges. Most other edges are GitHub-published artifacts, schema copies, browser-local messages or documented links. No end-to-end institutional ingestion → typed record → evidence/review → decision → durable archive → export chain spans the ecosystem.
+
+### 4.17 Contract ownership and compatibility matrix
+
+| Contract/concept | Current location(s) | Observed status | Compatibility |
+|---|---|---|---|
+| `research_mandate.v1`, `research_dossier.v1`, `claim_ledger.v1`, `fource_delta_state.v2` | fource-md-kernel and Lumen schemas | Four files byte-identical; kernel has fixtures/validators. | Kernel ownership proposed, not ratified; Lumen runtime parity not established. |
+| `knowledge-envelope.v1` | LKI `schemas/` | Merged HOSHI-001 generic envelope. | LKI baseline, but no type-specific payload schemas/fixtures or cross-repo adoption. |
+| DSSP typed claim/evidence/review/decision model | darkness-functional docs | Rich normative model; complete executable engine not found. | Do not equate specification with deployed validator/service. |
+| Hoshi Almanac/garden/capsule | Hoshi JSON, SQLite, Turso and Ed25519 code | Multiple record shapes/projections. | Not interchangeable with LKI envelope or kernel ledger; field loss and digest-scope differences in Pass 1. |
+| SSI claim-state DAG | SSI `ssi_core/` | Executable internal ledger and adapters with tests. | Similar purpose to DSSP/kernel but independent object/state semantics; no conformance proof. |
+| CUC/rune state and gate | Lumen, Hoshi, Rune Forge, CUC core, CUC Habitat, Bio-Lattice CUC and related apps | Repeated vocabulary and code with divergent formulas, thresholds, NaN handling and witness semantics. | No single normative executable contract or cross-implementation conformance suite. |
+| TPAC event/manifest | HTE Observatory `TPAC/` | Specific replay/manifest schemas and tests. | Strong internal reproducibility contract; physical-source lineage separate. |
+| CAD part/spec | Lumen CAD contract, kernel CAD bridge, CAD01 artifacts | Specialized CAD constraints and generator/test code. | Cross-repo compatibility should be verified before selecting a canonical representation. |
+
+**Ownership result:** no ecosystem-wide canonical owner can be declared from current evidence. Potential roles (not adopted decisions): fource-md-kernel for shared validators/contracts; LKI for institutional record envelope/storage direction; DSSP/SSI for richer epistemic workflows; Hoshi for local-first source/memory service; Lumen for user-facing orchestration. These roles overlap and require steward review.
+
+### 4.18 CI, tests and operational maturity snapshot
+
+Recursive default-branch tree inspection found workflow files in **17 repositories**. Recent Actions runs checked:
+
+| Repository | Run IDs / result | Interpretation |
+|---|---|---|
+| Lumen | Core CI `52007620007` and Gatekeep `52012981952` passed; Heartbeat `52053056163` failed at “Execute Lumen Heartbeat Cycle”. | Failure cause not classified; inspect logs before inferring the failing invariant. |
+| Hoshi Engine | Autonomous sweep `52026355702` and Pages `52026417066` passed. | Does not cure local API authority or source-lineage gaps. |
+| fource-md-kernel | CI `51890306713` passed. | Current main contract/conformance CI green. |
+| coherence-under-constraint | Main validation `49057434804` passed. | Research tests green at inspected commit. |
+| HTE Observatory | Rigor CI `49955594347` and Pages `49955591680` passed. | Reproducibility suite green; TPAC reference input still synthetic. |
+| darkness-functional | CI `46106824858` passed. | Tested numerical scope only, not full DSSP runtime. |
+| fource-a-coherence-math | CI `51503723157` failed in pytest; Pages passed. | Current main CI red. |
+| CUC Habitat | Python CI `46102525505` passed. | Benchmark suite green; scientific interpretation remains bounded. |
+| clavis-harmonica | Falsifier CI `44971791715` passed. | Falsifier tests green. |
+| SSI | Core/workbench CI `50684964640` passed. | Adapter/core tests green. |
+| aero-scale-diag | CI `49058918093` failed; Pages passed. | Failure job detail not returned in summary; root cause unclassified. |
+| CAD01 | Verification `46091448582` and Pages `46091447967` passed. | Software tests do not establish apparatus calibration. |
+| Entropic Boundary Cosmology | EBC-SIM-001 `29026545133` failed across Python 3.10/3.11/3.12. | Current CI red. |
+| LKI | CUCFS checks `52056750351` passed. | Current Rust volume-operation checks green. |
+| bio-lattice-cuc | Pages deploy `50696264080` passed. | Deployment only; no behavioral test workflow found. |
+| fource-cuc-core | Python CI `46091245362` and Pages `46091244540` passed. | Multi-version Python test workflow green. |
+| nonsofic-obstruction-lab- | Reproduction workflow exists; no run returned in Actions query. | Workflow existence is not proof of completed reproduction. |
+
+Several small/static apps have no test/workflow files in their default-branch trees. Green Pages deployment is not behavioral correctness. Failure causes for Lumen heartbeat, fource-a-coherence-math, aero-scale-diag and EBC remain unclassified here beyond the observed failing step/job.
+
+### 4.19 Duplication, overlap and migration-risk register
+
+| Overlap | Repositories | Risk / interpretation |
+|---|---|---|
+| Shared schema copies | fource-md-kernel, Lumen | Four files match now; drift risk without release/conformance policy. |
+| File parser copy | Lumen, Hoshi Engine | Identical parser; moderate maintenance risk, no durable persistence and distinct auth contexts. |
+| 32-rune/CUC gates | Lumen, Hoshi, Rune Forge, CUC core, CUC Habitat, Bio-Lattice CUC and related apps | High semantic risk: threshold, formula, NaN and witness differences. Do not unify by textual replacement. |
+| Epistemic ledgers | SSI, DSSP, kernel, LKI envelope, Hoshi memory/review, Lumen review | High migration risk: different objects, states and authority assumptions. |
+| Almanac projections | Hoshi JSON, SQLite garden, Turso, signed capsules, Lumen consumer | High lineage risk: dropped witnesses/status/synthesis and differing digest scopes. |
+| Bio-Lattice family | bio-lattice, bio-lattice-cuc, fource-a-coherence-math | Related subject matter, but not proven duplicate implementations; preserve distinct lineage. |
+| HTE family | clavis-harmonica, HTE Observatory, archived hte-triple-engine, fource-a-observatory | Historical/scientific overlap; no evidence supports collapsing into one repo. |
+| Browser symbolic workbenches | Clavicula, fource-script-gates, fource-a-observatory, Oracle Astrolabe, UFT clock, Chronovisor | Similar delivery format does not mean duplicate capability. |
+| Civic producer/consumer | Hoshi Engine, civic-ledger | Complementary split, but producer currently emits no live site rows. |
+| Historical Hoshi | archived Hoshi, active hoshi-engine | Preserve predecessor history; not two active services. |
+
+**Duplication result:** the most consequential duplication is repeated *governance semantics* (CUC gates, witness status, claim lifecycle, source authenticity and review authority), not repeated HTML. Shared parser/schema copies are narrower maintenance concerns.
+
+### 4.20 Archived lineage, security, privacy and persistence boundaries
+
+- GitHub reports exactly two archived repositories in the inventory: `Hoshi` and `hte-triple-engine`. Both remain readable historical artifacts. Active successors are `hoshi-engine` and `hte-resonance-observatory`; completeness of migration should not be inferred from names alone.
+- Persistence is distributed across browser IndexedDB/localStorage, local Hoshi SQLite, GitHub-committed JSON/Markdown, optional Turso writes, GitHub Actions artifacts, static Pages deployments and user-managed external archives. These have different durability, privacy, backup, deletion and access properties.
+- Lumen archive/checkpoints are browser-profile-local unless exported. Hoshi SQLite is local to the service host. GitHub repository files and artifacts are remote and may be public. Turso is a separate cloud write target; no corresponding Hoshi read path was found.
+- Actions success proves only that configured workflow steps passed with runner inputs. It does not prove long-running local services, provider credentials, scheduled harvests, cloud DBs or backups are healthy.
+- Hoshi's loopback API and allowlisted origins create a local-browser trust boundary (ECO-032); its review actor fields are not authenticated by the DB primitive (ECO-033). Lumen browser quarantine enforcement gaps remain open (ECO-027–029).
+- Lumen has provider credential/configuration surfaces and repository-write capabilities. This pass did not perform a secrets scan or inspect secret values. Secrets management, token scopes and provider retention policies remain unresolved operational review items.
+- No institution-wide data classification, retention/deletion schedule, multi-steward access model, disaster-recovery drill or verified backup-restore exercise was established. Individual export/backup features do not amount to a unified continuity policy.
+
+### 4.21 Pass 3 conclusions and options
+
+1. The ecosystem already contains reusable libraries, research engines, archival services, interfaces, simulators and reproducibility infrastructure; LKI need not rebuild every capability.
+2. The strongest reusable foundations evidenced are fource-md-kernel (schemas/validators/conformance), SSI (claim DAG/adapters), Hoshi (local-first service), Lumen (research interface/orchestration), HTE/TPAC (replay/reproducibility) and CUC/math libraries. Each has distinct limitations; none alone is the LKI.
+3. The closest practical integration spine is Lumen ↔ Hoshi, but trust, provenance, persistence and review boundaries need remediation and end-to-end tests before it can be treated as institutional infrastructure.
+4. LKI CUCFS and the generic knowledge envelope are separate foundations. The envelope needs typed payload schemas, fixtures, validators and explicit identity/authority semantics; CUCFS needs a documented mapping to records and recovery.
+5. The biggest cross-repository risk is semantic duplication. Compatibility/conformance tests and adapters are safer to investigate than a mass rewrite.
+6. Independent research tracks (nonsofic reproduction, EBC, HTE/materials, aero diagnostics, CAD01 and clavis harmonica) should not be folded into institutional infrastructure merely because they share framework vocabulary.
+7. The archived repositories retain historical value. No evidence supports deleting or rewriting their histories.
+8. CI is mixed: core workflows pass, while Lumen heartbeat, fource-a-coherence-math, aero-scale-diag and EBC show failures. Some failure causes remain unclassified.
+9. Institution-wide privacy, retention, access, backup and recovery operations remain unverified.
+10. No consolidation, archival, deletion, renaming, schema replacement or canonical-owner decision is approved.
+
+**Options for steward consideration, not decisions:**
+- **A — Preserve and connect:** keep repositories independent; add explicit versioned adapters and source-linked exports. Lowest migration risk, but preserves semantic duplication and integration complexity.
+- **B — Compatibility/conformance first:** define test vectors and adapters for knowledge envelope, claims/evidence, CUC gates, provenance and review before selecting owners. Moderate effort; strongest evidence-based interoperability path.
+- **C — Selective consolidation later:** only after runtime reproductions and steward review, consolidate narrowly proven duplicates while retaining independent research histories. Highest migration/governance burden; consider last.
+
+**Pass 3 disposition:** Complete as a repository-wide capability/dependency/CI snapshot. Runtime, operational, secrets, backup, recovery and physical-science validation remain separate follow-up work.
+
 ---
 
 ## 5. Known governance and institutional commitments
@@ -578,156 +729,6 @@ Required outputs:
 
 **Pass 3 report:** The ecosystem has substantial reusable infrastructure but no single institution-wide end-to-end knowledge and authority chain. The strongest current integration spine is Lumen ↔ Hoshi; the most important cross-cutting risk is divergent governance semantics across CUC/rune, claim-ledger, witness and review implementations. Core CI is mixed, and persistence/privacy/backup operations remain fragmented. Options are recorded without selecting an architecture or authorizing consolidation.
 
-
-### 4.15 Pass 3 capability and maturity map — all 31 repositories
-
-**Method and confidence:** On 2026-12-26/27, checked repository metadata, default branch, archived flag, latest commit, root contents and recursive Git tree for all 31 repositories. Inspected selected READMEs, source, schemas, tests and workflows where present. Maturity labels describe evidence observed, not a quality ranking: *integrated/CI-tested*, *prototype/CI-tested*, *application/deployment-only*, *specification/research record*, or *minimal/dormant*. A passing software test does not establish scientific validity; a Pages deployment does not establish behavioral testing.
-
-| Repository | Capability evidenced | Maturity / key limitation | Main SHA |
-|---|---|---|---|
-| `Clavicula-Lumenosi-` | Standalone symbolic/ledger browser model and historical-framework visualization. | HTML/JS application; Node workflows, no test directory. README explicitly bounds historical/supernatural claims. | `4e84924b20e1` |
-| `clavis-harmonica` | Harmonic/material coherence research, stoichiometric parser and falsifier suite. | Python package, falsifier test and passing CI; physical/material validity remains separate. | `66496581b89e` |
-| `coherence-under-constraint` | CUC v0.2 research framework, core, experiments and simulations. | Python source, one main test module and two workflows; latest main validation passed. | `78b64beed18e` |
-| `fource-md-kernel` | Shared schemas, Fource algebra, mandate/dossier gates, conformance fixtures and CAD contracts. | Python library with multiple focused tests/fixtures; latest main CI passed. Contract ownership remains proposed. | `3b9fcb5551a7` |
-| `Divination-Atlas` | No substantive capability established. | Default tree contains only `.gitkeep`; no README, tests, workflow or executable artifact. | `8819130ce158` |
-| `cuc-habitat` | Stateful synthetic world and agent benchmark for CUC behavior. | Python CLI, studies/results and two test modules; latest CI passed. Benchmark is not consciousness evidence. | `ade9f44e1308` |
-| `stewarded-stochastic-intelligence` | Probabilistic proposal, claim DAG, retrieval, validation, action gate and domain adapters. | Shared `ssi_core`, four adapters and six test modules; latest CI passed. External identity/authority services remain outside its demonstrated boundary. | `30eff0c7e48a` |
-| `Lumen` | Browser research workbench, Python API/kernel, provider orchestration, local archive, ToposGuard, steward and CAD interfaces. | Largest active app; six workflows and extensive Python/JS/E2E tests. Core CI and gatekeep passed; heartbeat failed. Browser/Python enforcement differs (Pass 2). | `391a4272d2de` |
-| `hoshi-engine` | Local-first Flask/SQLite archive, ingestion/harvest, Almanac, memory, civic research and signed capsules. | Python service, four workflows, seven test modules; latest sweep and Pages passed. Local caller/review authority gaps remain. | `f7b7bc050ac6` |
-| `hte-resonance-observatory` | Materials/metrology workbench, MDS/LOOCV research, Python atlas and TPAC replay/reproducibility. | Browser/Python app, two workflows and ten test modules; latest rigor CI and Pages passed. TPAC reference input is synthetic. | `e6359ab8d1b0` |
-| `darkness-functional` | Darkness Functional numerical core and DSSP specifications/research. | Python source and two test modules; latest workflows passed. Full documented DSSP claim/gate engine not found in inspected source. | `d00360fb1856` |
-| `The-Living-Knowledge-Institution` | Institutional architecture, CUCFS v2.1 Rust storage prototype, knowledge-envelope schema and audit dossier. | Rust implementation with smoke/round-trip tests; current ingest/parse workflow passed. Envelope is generic, not payload-complete. | `a9d9bf425d7c` |
-| `fource-cuc-core` | Python Fource algebra/CUC core and `.cuc` CLI example. | Package, one test module and multi-version Python CI; latest main CI passed. | `20e68103f0b7` |
-| `bio-lattice-cuc` | Coupled bioelectric/epigenetic tissue simulation, P2P BroadcastChannel and SHA-256 capsule functions. | TypeScript/Vite app and deploy workflow; no separate tests directory or behavioral test workflow found. Deployed prototype, not independently biophysically validated. | `b8a1c0296b0b` |
-| `rune-forge` | 32-rune CUC gate compiler and MCP server/capsule tool. | Small Python implementation and Docker/MCP metadata; no tests or CI found. Prototype; witness and gate semantics diverge (Pass 2). | `4dd9d8019267` |
-| `.github` | Organization profile and shared GitHub metadata. | Small configuration/content repository; no application or tests. | `28cb643f00cb` |
-| `charter-of-autonomous-stewardship` | Charter, governance proposals, provenance and adoption records. | Extensive documents; no executable tests/workflows. Charter v0.2 remains proposed; no ratification evidence found. | `df77a7ddfeca` |
-| `Chronovisor` | Browser historical-analysis/episode interface with Hoshi source fetch and Lumen BroadcastChannel bridge. | Six-file JS/browser app; no tests/workflow. Source pinning and production release pipeline incomplete. | `2c0c98943e59` |
-| `fource-a-coherence-math` | Constrained algebra, sheaf/tropical methods, simulations, curriculum and research papers. | Python package, thirteen test modules and five workflows. Latest main CI failed in pytest; Pages deployment passed. | `8eb600529495` |
-| `fource-script-gates` | Browser script/glyph gate packs and shared JavaScript core. | Small static/browser codebase; no tests/workflow. | `b6a2e6ef9d12` |
-| `fource-a-observatory` | Browser observatory and Python/JSON research packs. | Small HTML/Python artifact; no tests/CI. | `72ccb76a8f07` |
-| `civic-ledger` | Browser civic/jurisdiction interface consuming Hoshi public artifacts. | Five-file JS app; no tests/CI. Current producer path has no live site rows (ECO-024/025). | `537e396a6044` |
-| `bio-lattice` | Standalone browser Bio-Lattice interface. | Five-file HTML/JS/CSS app; no tests/CI. Distinct from newer `bio-lattice-cuc` simulation. | `8503731a4a2c` |
-| `aero-scale-diag` | Python/browser CFD scale-redistribution diagnostic and benchmark. | Python module, one test module and CI; Pages passed, latest CI failed. Independent physical validation remains open. | `59ad074b9e50` |
-| `nonsofic-obstruction-lab-` | Reproducibility-first mathematical proof investigation and Lean/certificate lineage. | Staged research directories and one reproduction workflow; no conventional tests directory and no run observed. No new theorem claimed. | `4cc76c2b2c4e` |
-| `oracle-astrolabe` | Minimal browser astrolabe interface. | Four-file static artifact; no tests/workflow. | `bdf4539e778b` |
-| `UFT-Astronomical-Clock` | Single-page astronomical clock artifact. | Two tracked files, no tests/workflow; last commit 2025-11-25. Minimal/dormant. | `ed8a0a2bfa77` |
-| `Entropic-Boundary-Cosmology` | EBC-SIM-001 classical toy simulator and manuscript/research scaffold. | Python/browser simulation and one test module; latest Python 3.10/3.11/3.12 test matrix failed. | `da7b1a0fa761` |
-| `Hoshi` (archived) | Earlier Hoshi predecessor documentation and lineage. | GitHub reports archived; current tree is README/docs. Historical artifact, not active service. | `7f622eaa226a` |
-| `hte-triple-engine` (archived) | Earlier HTE browser engine and documentation. | GitHub reports archived; static HTML/JS/docs, no tests/workflows. Historical HTE lineage. | `c5e4d471483d` |
-| `cad01-aperture-observatory` | CAD, firmware, telemetry, simulation and K-Score pipeline for a benchtop testbed. | Python/CAD/firmware tree, one test module and CI; verification and Pages passed. Physical calibration remains separate. | `ecc0e6307f82` |
-
-**Capability-map result:** these 31 repositories fall into at least six different classes: shared libraries/contracts; integrated applications/services; scientific/mathematical research engines; simulation/benchmark environments; specialized static workbenches; and historical/specification archives. They are not 31 interchangeable modules.
-
-### 4.16 Dependency and integration graph
-
-| Source | Destination | Observed mechanism | Boundary / limitation |
-|---|---|---|---|
-| Lumen | Hoshi Engine | Browser/API calls to local Hoshi service; Almanac/memory retrieval; command/write bridge. | Browser archive, loopback service and Hoshi DB are separate stores; caller/review limitations in ECO-032/033. |
-| Lumen | Model providers | JavaScript provider routing and Python service integrations. | Browser and Python kernel have different enforcement boundaries (ECO-027/031). |
-| Lumen ↔ fource-md-kernel | Four byte-identical JSON Schema files. | Matching bytes do not prove canonical owner or runtime semantic parity. |
-| Lumen ↔ Hoshi Engine | Identical `file_ingest.py` parser blob. | Extraction/preview only; no durable upload persistence. |
-| Hoshi Engine | HTE Observatory | HTE workbench reads Hoshi-published OpenAlex/Almanac candidate artifacts. | GitHub artifact projection, not a live authenticated DB query or commit-pinned source stream. |
-| Hoshi Engine | Chronovisor | Chronovisor fetches up to 40 Markdown files from Hoshi `canon/` via GitHub Contents API. | Not pinned to commit/blob SHA; tier assignment is heuristic. |
-| Chronovisor | Lumen | Same-origin BroadcastChannel derived audit payload and browser localStorage seed handoff. | Derived/truncated data; localStorage handoff is not a direct Hoshi SQLite write or witness authentication. |
-| Hoshi Engine | civic-ledger | Public GitHub jurisdiction JSON and civic compendium consumed by browser app. | Current compendium is a pending-fetch placeholder; malformed EPA URL prevents live site rows. |
-| fource-a-coherence-math | bio-lattice-cuc | Explicit foundational-math relationship and linked workbench. | Linkage does not prove the browser app imports/version-pins the Python package. |
-| bio-lattice-cuc | Other browser tabs | BroadcastChannel multi-sheet coupling. | Same-origin coordination, not durable distributed storage or authenticated peer networking. |
-| HTE Observatory | fource-md-kernel | SHA/provenance exports and shared research/contract references. | No complete kernel-mediated validation path established. |
-| Lumen | CAD/hardware research | CAD spec contract, bridge and workbench modules; related CAD01 repository. | No end-to-end Lumen-to-CAD01 physical actuation/measurement loop verified. |
-| LKI | CUCFS storage | Rust CUCFS v2.1 implementation, round-trip/smoke tests and ingest/parse workflow. | Storage prototype is distinct from JSON envelope and other repositories' stores. |
-| SSI | Domain adapters | Four adapters share `ssi_core` proposal/claim/retrieval/validation/action-gate engine. | No production integration into Lumen/Hoshi or shared durable LKI store found. |
-| HTE Observatory | TPAC | TPAC engine, manifest, replay and CI artifacts internal to the observatory repository. | Reference input is synthetic, not instrument raw data. |
-
-**Graph result:** the strongest observed runtime spine is Lumen ↔ Hoshi plus one-way artifact and browser bridges. Most other edges are GitHub-published artifacts, schema copies, browser-local messages or documented links. No end-to-end institutional ingestion → typed record → evidence/review → decision → durable archive → export chain spans the ecosystem.
-
-### 4.17 Contract ownership and compatibility matrix
-
-| Contract/concept | Current location(s) | Observed status | Compatibility |
-|---|---|---|---|
-| `research_mandate.v1`, `research_dossier.v1`, `claim_ledger.v1`, `fource_delta_state.v2` | fource-md-kernel and Lumen schemas | Four files byte-identical; kernel has fixtures/validators. | Kernel ownership proposed, not ratified; Lumen runtime parity not established. |
-| `knowledge-envelope.v1` | LKI `schemas/` | Merged HOSHI-001 generic envelope. | LKI baseline, but no type-specific payload schemas/fixtures or cross-repo adoption. |
-| DSSP typed claim/evidence/review/decision model | darkness-functional docs | Rich normative model; complete executable engine not found. | Do not equate specification with deployed validator/service. |
-| Hoshi Almanac/garden/capsule | Hoshi JSON, SQLite, Turso and Ed25519 code | Multiple record shapes/projections. | Not interchangeable with LKI envelope or kernel ledger; field loss and digest-scope differences in Pass 1. |
-| SSI claim-state DAG | SSI `ssi_core/` | Executable internal ledger and adapters with tests. | Similar purpose to DSSP/kernel but independent object/state semantics; no conformance proof. |
-| CUC/rune state and gate | Lumen, Hoshi, Rune Forge, CUC core, CUC Habitat, Bio-Lattice CUC and related apps | Repeated vocabulary and code with divergent formulas, thresholds, NaN handling and witness semantics. | No single normative executable contract or cross-implementation conformance suite. |
-| TPAC event/manifest | HTE Observatory `TPAC/` | Specific replay/manifest schemas and tests. | Strong internal reproducibility contract; physical-source lineage separate. |
-| CAD part/spec | Lumen CAD contract, kernel CAD bridge, CAD01 artifacts | Specialized CAD constraints and generator/test code. | Cross-repo compatibility should be verified before selecting a canonical representation. |
-
-**Ownership result:** no ecosystem-wide canonical owner can be declared from current evidence. Potential roles (not adopted decisions): fource-md-kernel for shared validators/contracts; LKI for institutional record envelope/storage direction; DSSP/SSI for richer epistemic workflows; Hoshi for local-first source/memory service; Lumen for user-facing orchestration. These roles overlap and require steward review.
-
-### 4.18 CI, tests and operational maturity snapshot
-
-Recursive default-branch tree inspection found workflow files in **17 repositories**. Recent Actions runs checked:
-
-| Repository | Run IDs / result | Interpretation |
-|---|---|---|
-| Lumen | Core CI `52007620007` and Gatekeep `52012981952` passed; Heartbeat `52053056163` failed at “Execute Lumen Heartbeat Cycle”. | Failure cause not classified; inspect logs before inferring the failing invariant. |
-| Hoshi Engine | Autonomous sweep `52026355702` and Pages `52026417066` passed. | Does not cure local API authority or source-lineage gaps. |
-| fource-md-kernel | CI `51890306713` passed. | Current main contract/conformance CI green. |
-| coherence-under-constraint | Main validation `49057434804` passed. | Research tests green at inspected commit. |
-| HTE Observatory | Rigor CI `49955594347` and Pages `49955591680` passed. | Reproducibility suite green; TPAC reference input still synthetic. |
-| darkness-functional | CI `46106824858` passed. | Tested numerical scope only, not full DSSP runtime. |
-| fource-a-coherence-math | CI `51503723157` failed in pytest; Pages passed. | Current main CI red. |
-| CUC Habitat | Python CI `46102525505` passed. | Benchmark suite green; scientific interpretation remains bounded. |
-| clavis-harmonica | Falsifier CI `44971791715` passed. | Falsifier tests green. |
-| SSI | Core/workbench CI `50684964640` passed. | Adapter/core tests green. |
-| aero-scale-diag | CI `49058918093` failed; Pages passed. | Failure job detail not returned in summary; root cause unclassified. |
-| CAD01 | Verification `46091448582` and Pages `46091447967` passed. | Software tests do not establish apparatus calibration. |
-| Entropic Boundary Cosmology | EBC-SIM-001 `29026545133` failed across Python 3.10/3.11/3.12. | Current CI red. |
-| LKI | CUCFS checks `52056750351` passed. | Current Rust volume-operation checks green. |
-| bio-lattice-cuc | Pages deploy `50696264080` passed. | Deployment only; no behavioral test workflow found. |
-| fource-cuc-core | Python CI `46091245362` and Pages `46091244540` passed. | Multi-version Python test workflow green. |
-| nonsofic-obstruction-lab- | Reproduction workflow exists; no run returned in Actions query. | Workflow existence is not proof of completed reproduction. |
-
-Several small/static apps have no test/workflow files in their default-branch trees. Green Pages deployment is not behavioral correctness. Failure causes for Lumen heartbeat, fource-a-coherence-math, aero-scale-diag and EBC remain unclassified here beyond the observed failing step/job.
-
-### 4.19 Duplication, overlap and migration-risk register
-
-| Overlap | Repositories | Risk / interpretation |
-|---|---|---|
-| Shared schema copies | fource-md-kernel, Lumen | Four files match now; drift risk without release/conformance policy. |
-| File parser copy | Lumen, Hoshi Engine | Identical parser; moderate maintenance risk, no durable persistence and distinct auth contexts. |
-| 32-rune/CUC gates | Lumen, Hoshi, Rune Forge, CUC core, CUC Habitat, Bio-Lattice CUC and related apps | High semantic risk: threshold, formula, NaN and witness differences. Do not unify by textual replacement. |
-| Epistemic ledgers | SSI, DSSP, kernel, LKI envelope, Hoshi memory/review, Lumen review | High migration risk: different objects, states and authority assumptions. |
-| Almanac projections | Hoshi JSON, SQLite garden, Turso, signed capsules, Lumen consumer | High lineage risk: dropped witnesses/status/synthesis and differing digest scopes. |
-| Bio-Lattice family | bio-lattice, bio-lattice-cuc, fource-a-coherence-math | Related subject matter, but not proven duplicate implementations; preserve distinct lineage. |
-| HTE family | clavis-harmonica, HTE Observatory, archived hte-triple-engine, fource-a-observatory | Historical/scientific overlap; no evidence supports collapsing into one repo. |
-| Browser symbolic workbenches | Clavicula, fource-script-gates, fource-a-observatory, Oracle Astrolabe, UFT clock, Chronovisor | Similar delivery format does not mean duplicate capability. |
-| Civic producer/consumer | Hoshi Engine, civic-ledger | Complementary split, but producer currently emits no live site rows. |
-| Historical Hoshi | archived Hoshi, active hoshi-engine | Preserve predecessor history; not two active services. |
-
-**Duplication result:** the most consequential duplication is repeated *governance semantics* (CUC gates, witness status, claim lifecycle, source authenticity and review authority), not repeated HTML. Shared parser/schema copies are narrower maintenance concerns.
-
-### 4.20 Archived lineage, security, privacy and persistence boundaries
-
-- GitHub reports exactly two archived repositories in the inventory: `Hoshi` and `hte-triple-engine`. Both remain readable historical artifacts. Active successors are `hoshi-engine` and `hte-resonance-observatory`; completeness of migration should not be inferred from names alone.
-- Persistence is distributed across browser IndexedDB/localStorage, local Hoshi SQLite, GitHub-committed JSON/Markdown, optional Turso writes, GitHub Actions artifacts, static Pages deployments and user-managed external archives. These have different durability, privacy, backup, deletion and access properties.
-- Lumen archive/checkpoints are browser-profile-local unless exported. Hoshi SQLite is local to the service host. GitHub repository files and artifacts are remote and may be public. Turso is a separate cloud write target; no corresponding Hoshi read path was found.
-- Actions success proves only that configured workflow steps passed with runner inputs. It does not prove long-running local services, provider credentials, scheduled harvests, cloud DBs or backups are healthy.
-- Hoshi's loopback API and allowlisted origins create a local-browser trust boundary (ECO-032); its review actor fields are not authenticated by the DB primitive (ECO-033). Lumen browser quarantine enforcement gaps remain open (ECO-027–029).
-- Lumen has provider credential/configuration surfaces and repository-write capabilities. This pass did not perform a secrets scan or inspect secret values. Secrets management, token scopes and provider retention policies remain unresolved operational review items.
-- No institution-wide data classification, retention/deletion schedule, multi-steward access model, disaster-recovery drill or verified backup-restore exercise was established. Individual export/backup features do not amount to a unified continuity policy.
-
-### 4.21 Pass 3 conclusions and options
-
-1. The ecosystem already contains reusable libraries, research engines, archival services, interfaces, simulators and reproducibility infrastructure; LKI need not rebuild every capability.
-2. The strongest reusable foundations evidenced are fource-md-kernel (schemas/validators/conformance), SSI (claim DAG/adapters), Hoshi (local-first service), Lumen (research interface/orchestration), HTE/TPAC (replay/reproducibility) and CUC/math libraries. Each has distinct limitations; none alone is the LKI.
-3. The closest practical integration spine is Lumen ↔ Hoshi, but trust, provenance, persistence and review boundaries need remediation and end-to-end tests before it can be treated as institutional infrastructure.
-4. LKI CUCFS and the generic knowledge envelope are separate foundations. The envelope needs typed payload schemas, fixtures, validators and explicit identity/authority semantics; CUCFS needs a documented mapping to records and recovery.
-5. The biggest cross-repository risk is semantic duplication. Compatibility/conformance tests and adapters are safer to investigate than a mass rewrite.
-6. Independent research tracks (nonsofic reproduction, EBC, HTE/materials, aero diagnostics, CAD01 and clavis harmonica) should not be folded into institutional infrastructure merely because they share framework vocabulary.
-7. The archived repositories retain historical value. No evidence supports deleting or rewriting their histories.
-8. CI is mixed: core workflows pass, while Lumen heartbeat, fource-a-coherence-math, aero-scale-diag and EBC show failures. Some failure causes remain unclassified.
-9. Institution-wide privacy, retention, access, backup and recovery operations remain unverified.
-10. No consolidation, archival, deletion, renaming, schema replacement or canonical-owner decision is approved.
-
-**Options for steward consideration, not decisions:**
-- **A — Preserve and connect:** keep repositories independent; add explicit versioned adapters and source-linked exports. Lowest migration risk, but preserves semantic duplication and integration complexity.
-- **B — Compatibility/conformance first:** define test vectors and adapters for knowledge envelope, claims/evidence, CUC gates, provenance and review before selecting owners. Moderate effort; strongest evidence-based interoperability path.
-- **C — Selective consolidation later:** only after runtime reproductions and steward review, consolidate narrowly proven duplicates while retaining independent research histories. Highest migration/governance burden; consider last.
-
-**Pass 3 disposition:** Complete as a repository-wide capability/dependency/CI snapshot. Runtime, operational, secrets, backup, recovery and physical-science validation remain separate follow-up work.
 
 
 ---
