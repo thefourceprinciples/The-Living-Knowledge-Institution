@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefourceprinciples.github.io/The-Living-Knowledge-Institution/schemas/knowledge-envelope.v1.schema.json",
+  "title": "LKI Knowledge Record Envelope v1",
+  "description": "Stable, source-neutral envelope for records managed by the Living Knowledge Institution. This schema validates identity, provenance, lifecycle, classification, and record relationships. Type-specific payload schemas are intentionally separate and must be added before production ingestion.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "record_type",
+    "created_at",
+    "updated_at",
+    "lifecycle",
+    "provenance",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "record_id": {
+      "type": "string",
+      "pattern": "^lki:(source|document|concept|claim|hypothesis|evidence|project|experiment|relationship|review_event):[a-z0-9][a-z0-9._:-]{0,190}$",
+      "description": "Stable institutional identifier. It is not a content digest and must not change when a record is revised."
+    },
+    "record_type": {
+      "type": "string",
+      "enum": [
+        "source",
+        "document",
+        "concept",
+        "claim",
+        "hypothesis",
+        "evidence",
+        "project",
+        "experiment",
+        "relationship",
+        "review_event"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 10000
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "discovered",
+            "preserved",
+            "parsed",
+            "classified",
+            "under_review",
+            "reviewed",
+            "accepted",
+            "rejected",
+            "superseded",
+            "quarantined"
+          ]
+        },
+        "status_changed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "review_required": {
+          "type": "boolean"
+        },
+        "review_note": {
+          "type": "string",
+          "maxLength": 5000
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin_kind",
+        "source_refs"
+      ],
+      "properties": {
+        "origin_kind": {
+          "type": "string",
+          "enum": [
+            "user_supplied",
+            "reddit",
+            "google_drive",
+            "chatgpt_export",
+            "github",
+            "web",
+            "institution_generated",
+            "other"
+          ]
+        },
+        "origin_locator": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "origin_created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "origin_author": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "record_id",
+              "relation"
+            ],
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^lki:source:[a-z0-9][a-z0-9._:-]{0,190}$"
+              },
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "derived_from",
+                  "quoted_from",
+                  "imported_from",
+                  "corroborates",
+                  "challenges",
+                  "context_for"
+                ]
+              },
+              "locator": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "content_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Lowercase hexadecimal SHA-256 digest of the exact preserved source bytes or explicitly identified representation."
+        },
+        "digest_scope": {
+          "type": "string",
+          "enum": [
+            "original_bytes",
+            "normalized_text",
+            "extracted_representation"
+          ]
+        }
+      }
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "uniqueItems": true
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "uniqueItems": true
+        },
+        "assigned_by": {
+          "type": "string",
+          "enum": [
+            "human",
+            "lumen_proposed",
+            "rule_based",
+            "imported"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "related_records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record_id",
+          "relation"
+        ],
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "pattern": "^lki:(source|document|concept|claim|hypothesis|evidence|project|experiment|relationship|review_event):[a-z0-9][a-z0-9._:-]{0,190}$"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "duplicate_of",
+              "part_of",
+              "derived_from",
+              "revises",
+              "supports",
+              "contradicts",
+              "tests",
+              "references",
+              "related_to",
+              "supersedes"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 5000
+          }
+        }
+      },
+      "uniqueItems": true
+    },
+    "payload": {
+      "type": "object",
+      "description": "Record-type-specific data. A dedicated schema selected by record_type must validate this object; this envelope schema alone does not certify payload validity."
+    }
+  }
+}
