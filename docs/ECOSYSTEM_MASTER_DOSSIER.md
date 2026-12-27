@@ -1,7 +1,7 @@
 # LKI Ecosystem Master Dossier
 
 **Document ID:** LKI-ECOSYSTEM-MASTER-DOSSIER-001  
-**Version:** 0.3.0  
+**Version:** 0.4.0  
 **Snapshot date:** 2026-12-26  
 **Status:** Working audit record; not an approved architecture or canonical contract  
 **Scope:** All 31 repositories returned by GitHub repository search for thefourceprinciples
@@ -388,6 +388,21 @@ Treat this as the current LKI repository baseline. Do not infer from the merge t
 | ECO-038 | DSSP's detailed claim/gate/event-sourcing model is substantially normative; the inspected executable repository does not implement the complete documented gate engine. | High | Verified repository tree, source and CI workflows | Keep documentation maturity separate from executable governance maturity. |
 | ECO-039 | Charter v0.2 remains explicitly proposed; no completed ratification evidence was found in the inspected charter repository. | High | Verified draft status and repository tree | Establish adoption, amendment, authority and revocation records before treating it as binding governance. |
 | ECO-040 | LKI HOSHI-001 PR #22 has since merged, adding a generic knowledge envelope, but no type-specific payload schemas or conformance fixtures; cross-repository canonical ownership remains unresolved. | Critical to contract decisions | Verified merged PR and main-branch schema | Reconcile with kernel and DSSP in Pass 3 before adding ingestion code. |
+| ECO-041 | The 31-repository ecosystem spans shared libraries, integrated apps/services, scientific research engines, simulation benchmarks, static workbenches and historical/specification archives; repository count is not a count of interchangeable modules. | High | Verified default-branch metadata and recursive trees for all 31 repos | Maintain capability/maturity map and refresh only changed repos. |
+| ECO-042 | The strongest observed runtime integration spine is Lumen ↔ Hoshi, but it crosses browser-local, loopback service, GitHub artifact and database boundaries. | Critical | Verified API, browser bridge and consumer paths | Define and test end-to-end identity, auth, provenance, persistence and recovery boundaries. |
+| ECO-043 | HTE Observatory consumes Hoshi-published research artifacts; Chronovisor fetches Hoshi canon; civic-ledger consumes Hoshi civic artifacts. These are mostly GitHub artifact handoffs, not a shared transactional knowledge service. | High | Verified source paths and repository trees | Pin source commits/blobs and preserve raw-source lineage before relying on cross-repo sync. |
+| ECO-044 | LKI CUCFS v2.1 Rust storage prototype and HOSHI-001 JSON envelope are distinct foundations; no complete mapping between storage objects, envelope payload types and evidence/review lifecycle was established. | Critical to LKI architecture | Verified LKI tree, schema, tests and workflow | Specify and test the mapping before production ingestion. |
+| ECO-045 | Four kernel/Lumen JSON schemas are byte-identical, but owner and runtime conformance remain proposed; LKI's envelope is separate and incomplete. | Critical to contract decisions | Verified schema blobs and main-branch files | Add cross-repository versioned conformance fixtures before declaring a canonical contract. |
+| ECO-046 | SSI, DSSP, kernel, Hoshi and Lumen contain overlapping claim/evidence/review/promotion concepts with materially different object and state semantics. | Critical | Verified source, tests and specification comparison | Build a state-transition/authority compatibility map; do not merge by vocabulary alone. |
+| ECO-047 | CUC/rune gate semantics are repeated across multiple repositories and diverge in formula, threshold, finite-value handling and witness meaning. | Critical | Verified source and tests; Pass 2 ECO-035/036 | Establish normative test vectors and fail-closed cross-language conformance before reuse. |
+| ECO-048 | The ecosystem has mixed current CI: Lumen heartbeat, fource-a-coherence-math, aero-scale-diag and EBC runs failed, while several core library/service workflows passed. | High | Observed Actions run IDs in section 4.18 | Classify failure logs and add branch protection/required checks only after steward review. |
+| ECO-049 | Several browser/static apps have no tests or workflow in their default-branch trees; Pages deployment alone does not establish behavioral correctness. | Medium/high | Verified recursive tree inventory | Add proportionate smoke/E2E tests for maintained apps; retain no-test status as explicit evidence. |
+| ECO-050 | Research projects vary in maturity: some have reproducible tests and CI, while others have only a simulator, manuscript, static interface or workflow without an observed run. | High | Verified tree and Actions snapshot | Keep software maturity separate from scientific/physical validation. |
+| ECO-051 | The two archived repositories, Hoshi and hte-triple-engine, preserve predecessor lineage and remain distinct from active successors. | Medium | GitHub archived metadata and current trees | Preserve historical records; map migration lineage before any future archival or consolidation decision. |
+| ECO-052 | Persistence is fragmented across browser IndexedDB/localStorage, local SQLite, GitHub files, Turso, Actions artifacts and static Pages; no institution-wide retention/backup/recovery protocol was verified. | Critical | Verified source and workflow boundaries; operational policy not found | Define classification, retention, deletion, export, backup and restore requirements with tested drills. |
+| ECO-053 | Hoshi's civic-ledger producer/consumer path is structurally complementary but currently lacks live site rows because the Hoshi fetch path is defective. | High | Verified Hoshi harvester and committed compendium; Pass 1 ECO-024/025 | Fix and validate the producer before claiming a functioning civic data capability. |
+| ECO-054 | LKI ecosystem-wide privacy, secrets, credential scope and external provider retention were not fully audited; current evidence is insufficient to claim a complete security/privacy posture. | High / unresolved | Bounded static inspection; no secrets-value scan or operational audit | Conduct a dedicated access/retention/backup review without exposing secret values. |
+| ECO-055 | Similarity of project names, UI format or framework vocabulary does not establish safe consolidation; several scientific tracks and specialized workbenches have independent research purposes. | High | Verified capability map and project claim boundaries | Preserve independent lineage; consider adapters/conformance before selective consolidation. |
 
 ---
 
@@ -559,9 +574,9 @@ Required outputs:
 9. Unresolved questions, missing evidence and recommended experiments.
 10. Options with trade-offs, not a premature single architecture decree.
 
-**Pass 3 status:** Not yet started.
+**Pass 3 status:** COMPLETED on 2026-12-26/27. All 31 default-branch repository trees and metadata were inventoried; capability, integration, contract, CI, duplication, archival and persistence maps are recorded in sections 4.15–4.21 and ECO-041 through ECO-055.
 
-**Pass 3 report:** To be appended here after execution.
+**Pass 3 report:** The ecosystem has substantial reusable infrastructure but no single institution-wide end-to-end knowledge and authority chain. The strongest current integration spine is Lumen ↔ Hoshi; the most important cross-cutting risk is divergent governance semantics across CUC/rune, claim-ledger, witness and review implementations. Core CI is mixed, and persistence/privacy/backup operations remain fragmented. Options are recorded without selecting an architecture or authorizing consolidation.
 
 ---
 
@@ -614,9 +629,9 @@ The most consequential immediate risks are fragmented lineage, lossy projections
 
 Pass 2 confirms that strong fail-closed components exist, but their protections are not uniformly connected across the browser workbench, Python kernel, Hoshi local service and governance validators. The most urgent security work is to reproduce and close Lumen's quarantine/action-boundary gaps and establish authenticated Hoshi local command and review paths. These should be addressed only after the remaining ecosystem capability/dependency audit clarifies the right owner and integration boundary.
 
-The LKI HOSHI-001 envelope is now merged as a repository baseline, but it is not yet a complete production record model or a demonstrated cross-repository canonical contract. No consolidation or replacement decision is approved.
+The LKI HOSHI-001 envelope is now merged as a repository baseline, but it is not yet a complete production record model or a demonstrated cross-repository canonical contract. Pass 3 confirms substantial reusable capabilities already exist, especially in fource-md-kernel, SSI, Hoshi, Lumen, HTE/TPAC and the CUC/math libraries. It also confirms there is no single end-to-end institutional knowledge/authority chain and no ecosystem-wide operational policy for retention, backup, recovery or access. No consolidation or replacement decision is approved.
 
-**Current status:** 31 repositories inventoried; Passes 1 and 2 complete; Pass 3 incomplete; no ecosystem consolidation decision approved.
+**Current status:** 31 repositories inventoried; Passes 1, 2 and 3 complete as bounded source/tree/test/workflow audits; runtime, operational and scientific-validation follow-ups remain open; no ecosystem consolidation decision approved.
 
 ---
 
@@ -625,3 +640,4 @@ The LKI HOSHI-001 envelope is now merged as a repository baseline, but it is not
 - **0.1.0 — 2026-12-26:** Initial ecosystem master dossier assembled from preliminary organization-wide reconnaissance. Includes 31-repository inventory, existing capability findings, initial risk register, open-work snapshot and the three-pass audit plan.
 - **0.2.0 — 2026-12-26:** Completed Pass 1 data-lineage audit. Added nine trace reports, repository commit snapshots, verified ingestion/persistence boundaries, civic-harvest defect, lossy Almanac projections, Chronovisor bridge details, TPAC synthetic-input boundary, Bio-Lattice export boundary, shared-schema comparison and findings ECO-015 through ECO-026.
 - **0.3.0 — 2026-12-26:** Completed Pass 2 governance/trust/safety/execution audit. Added findings ECO-027 through ECO-040; distinguished Lumen's Python kernel from browser provider execution; traced quarantine, reset, OCP, Hoshi local API/review trust boundaries, finite-value and threshold divergences, pure validator limitations, DSSP implementation maturity, Charter proposal status, and the newly merged HOSHI-001 envelope.
+- **0.4.0 — 2026-12-26/27:** Completed Pass 3 across all 31 default-branch repositories. Added the repository capability/maturity map and commit snapshot, observed dependency/integration graph, contract compatibility matrix, current CI/test snapshot, duplication/migration-risk register, archived lineage, persistence/security/privacy boundaries, options and findings ECO-041 through ECO-055. No production code, contracts or governance decisions changed.
