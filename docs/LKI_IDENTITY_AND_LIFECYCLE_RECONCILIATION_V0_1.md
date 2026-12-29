@@ -143,7 +143,7 @@ No storage component, parser, retrieval system, or model may promote an epistemi
 
 Owned by CUCFS for its own physical/logical storage entries.
 
-PR #31's candidate states (`candidate`, `current`, `quarantined`, `superseded`, `revoked`, `tombstoned`) may be useful, but their meanings must be narrowed:
+PR #31's candidate states (`candidate`, `current`, `quarantined`, `superseded`, `access_withdrawn`, `tombstoned`) may be useful, but their meanings must be narrowed:
 
 - `candidate`: a proposed ingestion instance not yet committed as retrievable current content.
 - `current`: the storage entry selected by the provider's current lookup mapping.
