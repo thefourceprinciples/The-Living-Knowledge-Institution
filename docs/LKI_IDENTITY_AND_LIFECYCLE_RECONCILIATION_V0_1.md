@@ -32,8 +32,9 @@ The following is the recommended conceptual hierarchy for review. It is not yet 
 | `record_id` | Stable identity of an institutionally tracked record or logical subject | Stable across revisions of that record | File path, storage row, digest |
 | `record_revision_id` | Identity of one immutable revision of a record's structured content | Immutable; new revision gets a new ID | Mutable `record_id` |
 | `artifact_id` | Identity of one immutable artifact object/version | Immutable for that artifact version | Logical record identity or storage locator |
-| `storage_locator` | Provider-specific location used to retrieve an artifact | Mutable; may have multiple replicas | Artifact identity |
-| CUCFS `stalk_id` | Volume-local storage record identifier | Local to one volume and format context | Institution-wide ID |
+| `storage_locator` | Provider-specific retrieval address or path for an artifact | Mutable; may have multiple replicas | Artifact identity or storage-instance identity |
+| `storage_instance_ref` | Fully scoped reference to one provider-local stored instance (provider, provider/format version, volume identity, and local instance ID) | Stable only within the declared provider/volume context; replicas have distinct refs | Institution-wide artifact identity |
+| CUCFS `stalk_id` | Immutable volume-local storage-instance ID | Unique only within its CUCFS volume/format context | Global record ID, artifact ID, or complete storage locator |
 | digest | Integrity identifier for explicitly scoped bytes or canonical content | Changes when its defined input changes | Identity, authorship, authority, or truth |
 
 ### 2.1 Recommended relationship
@@ -43,7 +44,7 @@ The following is the recommended conceptual hierarchy for review. It is not yet 
 3. Give each immutable payload/representation version an `artifact_id`.
 4. Permit a record revision to reference one or more artifacts with typed roles such as `primary_source`, `attachment`, `parsed_representation`, `derived_output`, or `review_material`.
 5. Permit one artifact to have multiple storage locators, including replicas and migrations.
-6. Treat CUCFS `stalk_id` only as a provider-local locator component, scoped by volume identity and provider/format version.
+6. Treat CUCFS `stalk_id` as an immutable provider-local storage-instance ID, not as an institution-wide identity or a complete locator. A CUCFS storage reference must include at least the provider, provider/format version, volume identity, and `stalk_id`; a URI remains a separate mutable logical locator.
 
 This model deliberately does not assume that one record equals one artifact. For example, a source record may point to the original uploaded PDF, extracted text, OCR output, and a human-authored annotation. Those objects have distinct byte identities and provenance, while remaining related to one institutional source record.
 
@@ -54,11 +55,29 @@ The interchange contract currently describes `artifact_id` together with `artifa
 - **Pattern A — version-specific artifact ID:** every immutable artifact version receives a distinct opaque `artifact_id`; no separate numeric `artifact_version` is needed unless retained as display metadata.
 - **Pattern B — lineage ID plus version:** `artifact_id` identifies a logical artifact lineage and `artifact_version` identifies one immutable version within it.
 
-Do not combine the patterns ambiguously. The preferred choice is Pattern A because it makes references to immutable objects unambiguous and allows lineage to be expressed through typed relations such as `revises`, `supersedes`, or `derived_from`. This remains a proposal pending review.
+Do not combine the patterns ambiguously. The preferred choice is Pattern A because it makes every reference identify one immutable artifact object without requiring a second identity-bearing version field. Lineage can be expressed through typed relations such as `revises`, `supersedes`, or `derived_from`. Under Pattern A, the `artifact_version` field shown in PR #27's illustrative envelope must be removed from the identity contract or retained only as explicitly non-authoritative display metadata; it must never select or identify an artifact version. PR #27 therefore requires a follow-up amendment if Pattern A is ratified. This remains a proposal pending review.
 
 ### 2.3 No identity by digest
 
 A digest MUST NOT serve as the primary identity of a record or artifact. Identical bytes may occur in multiple contexts with different custody, provenance, permissions, or institutional roles. A digest may support deduplication or integrity checking, but a deduplication decision must preserve the distinct provenance and relationship assertions of each occurrence.
+
+### 2.4 Proposed cross-layer identity mapping
+
+If the preferred Pattern A is ratified, use this mapping:
+
+| Layer | Identity/reference | Meaning |
+|---|---|---|
+| Institutional subject | `record_id` | Stable identity of the LKI-tracked source, claim, experiment, project, or other record |
+| Structured record revision | `record_revision_id` | One immutable revision of that record's structured envelope/payload; every revision points back to the same `record_id` |
+| Immutable digital object | `artifact_id` | Opaque identity assigned to one exact artifact version; a changed artifact receives a new ID |
+| Provider storage instance | `storage_instance_ref` | Provider-scoped reference to a stored copy; one artifact may have multiple refs for replicas or migrations |
+| CUCFS local instance | provider + format version + volume ID + `stalk_id` | One CUCFS storage instance; `stalk_id` alone is not portable across volumes |
+| Retrieval name | URI or provider path | Mutable locator used to find an instance; never the identity of the artifact or record |
+| Integrity evidence | digest object | Algorithm, exact scope, encoding, and value; integrity metadata, not identity |
+
+A record revision may reference multiple artifacts with typed roles. An artifact may be referenced by multiple record revisions, but each relationship occurrence must preserve its own contextual provenance and role. A new record revision does not automatically imply that every referenced artifact changed; a new artifact ID is required only for a distinct immutable artifact object/version. Conversely, a changed artifact must not retain the old `artifact_id` merely because its logical role or filename is unchanged.
+
+`record_revision_id` and `artifact_id` must be generated independently. Neither may be inferred from `record_id`, a URI, `stalk_id`, or a digest. The exact identifier syntax, allocation authority, collision handling, and revision-generation procedure remain open schema decisions; historical v1 records must not be assigned fabricated revision IDs during migration.
 
 ## 3. Lifecycle is multidimensional
 
@@ -239,7 +258,7 @@ The following decisions remain open and require review:
 
 1. Ratify `record_id` as stable logical institutional record identity.
 2. Choose and define `record_revision_id` representation.
-3. Choose artifact identity Pattern A or Pattern B from §2.2.
+3. Ratify the preferred artifact identity Pattern A from §2.2, or document the reason for choosing Pattern B. If Pattern A is ratified, amend PR #27's illustrative envelope and contract text so `artifact_version` is not identity-bearing.
 4. Define whether artifacts may be shared across multiple institutional records and how contextual provenance is preserved.
 5. Define exact version-targeting rules for relations and review events.
 6. Approve separate custody, processing, institutional review, epistemic, and storage lifecycle vocabularies.
@@ -252,8 +271,9 @@ The following decisions remain open and require review:
 
 ## 11. Recommended implementation sequence
 
-1. Review and ratify the identity model.
+1. Review and ratify the identity model, including the Pattern A/Pattern B decision and the exact `storage_instance_ref` scope.
 2. Review and ratify the independent lifecycle dimensions and authority boundaries.
+3. Amend the proposed artifact interchange contract in PR #27 to match the ratified identity model before publishing schemas or adapters.
 3. Update PR #31 to cover only CUCFS storage-record lifecycle and its implementation invariants.
 4. Publish Draft 2020-12 schemas for institutional records, immutable revisions, artifacts, relations, and lifecycle events.
 5. Create shared known-answer fixtures and migration fixtures.
