@@ -1,4 +1,4 @@
-# PASS 05 — Epistemic and Authority Reconciliation
+# Epistemic and Authority Reconciliation
 
 ## 1. Document Status
 
