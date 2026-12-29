@@ -210,6 +210,18 @@ The existing `knowledge-envelope.v1.schema.json` remains the current published s
 | `related_records` | Typed links to institutional record IDs | Preserve as institutional relations; add exact revision/artifact targets where required |
 | `payload` | Type-specific content | Keep separate type-specific schema validation |
 
+### 6.1 Legacy relation interpretation
+
+The v1 relation fields are not interchangeable and must not be migrated as if every link were a provenance edge:
+
+- In `provenance.source_refs`, `derived_from`, `quoted_from`, and `imported_from` describe source/lineage context. They should map to typed provenance relations only where the source data supports that interpretation.
+- In `provenance.source_refs`, `corroborates` and `challenges` are epistemic relation assertions, not proof of provenance or custody. Preserve them as legacy assertions requiring explicit subject/version targeting and review metadata before they are used as validated evidence relations.
+- In `related_records`, `supports` and `contradicts` are also epistemic assertions. Their presence in a v1 envelope does not establish that the relation was independently reviewed, correctly scoped, or supported by evidence.
+- `revises` and `supersedes` are lineage/version relations, but v1 references only a stable `record_id`; they do not identify the exact prior revision. Do not fabricate a revision target during migration.
+- Generic relations such as `references`, `related_to`, `part_of`, and `duplicate_of` must retain their original type and provenance. Do not silently recast them as evidence or derivation.
+
+Where a legacy relation lacks an assertion ID, exact immutable target, asserting actor/system, timestamp, or review context, preserve the original relation and mark the missing dimensions as unknown/unavailable. Do not promote it to a validated relation merely because it passes the v1 envelope schema.
+
 The v1 schema currently does not contain explicit immutable record revisions or artifact objects. A migration must not fabricate those identities for historical records. Where the source data cannot establish a value, represent it as unknown/unavailable and preserve the original record.
 
 ## 7. Mapping to CUCFS v2.1 and PR #31
