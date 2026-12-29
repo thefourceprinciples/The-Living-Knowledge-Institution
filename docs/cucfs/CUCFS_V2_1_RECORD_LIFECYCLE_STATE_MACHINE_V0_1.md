@@ -1,7 +1,7 @@
 # CUCFS v2.1 Record Lifecycle State Machine v0.1
 
 **Status:** proposed lifecycle contract for review; not ratified and not implemented.  
-**Scope:** accepted records, replacement, quarantine candidates, supersession, restoration, revocation, tombstones, RAG reconciliation, and export.  
+**Scope:** accepted storage records, replacement, quarantine candidates, supersession, restoration, storage access withdrawal, tombstones, RAG reconciliation, and export.  
 **Compatibility:** design-only. This document does not change the v2.1 on-disk format, CLI, or current behavior.
 
 ## 1. Purpose
@@ -20,10 +20,10 @@ This proposal defines target semantics before runtime changes. It is not a claim
 1. **Record-instance identity is immutable.** A `stalk_id` identifies one volume-local record instance and is never reused.
 2. **URI is a locator, not identity.** A URI may be reused by successive record instances and must not identify a unique historical version.
 3. **Accepted content is not silently destroyed by replacement.** A new accepted version supersedes the previous current version; it does not erase its retrievable historical record.
-4. **A rejected candidate does not silently revoke accepted content.** Failed ingestion creates a quarantined candidate while leaving the prior current accepted version unchanged, unless a separate explicit revocation/tombstone operation occurs.
+4. **A rejected candidate does not silently revoke accepted content.** Failed ingestion creates a quarantined candidate while leaving the prior current accepted version unchanged, unless a separate institutional revocation decision is made and expressed through an authenticated storage instruction, or a distinct storage tombstone operation is committed under policy.
 5. **Lifecycle transitions are auditable.** State changes must be represented by validated metadata and/or append-only lifecycle events; absence from an index is not a sufficient history record.
 6. **Indexes are projections.** The active index and current RAG graph are derived views over lifecycle records/events and must be reconcilable.
-7. **Storage state is not epistemic status.** Quarantined, accepted, superseded, or revoked in CUCFS does not establish whether a claim is true, false, supported, or institutionally approved.
+7. **Storage state is not epistemic status.** Quarantined, current, superseded, access-withdrawn, or tombstoned in CUCFS does not establish whether a claim is true, false, supported, or institutionally approved. Institutional revocation remains a separate governance decision.
 8. **No implicit authority.** CUCFS records the outcome and the supplied actor/event reference; it does not authenticate an actor or grant institutional authority.
 
 ## 3. Proposed record and lifecycle concepts
@@ -57,7 +57,7 @@ Do not collapse `quarantined` and `access_withdrawn`: quarantine concerns a cand
 
 ### 4.1 Transition rules
 
-- `candidate -> current`: validation succeeds and the acceptance operation commits.
+- `candidate -> current`: the defined CUCFS storage-integrity and provider-policy checks succeed and the storage acceptance operation commits. This does not mean the institution accepted the source or claim.
 - `candidate -> quarantined`: a CUCFS storage-integrity check fails or a defined provider-side hold condition is recorded. CUCFS validation must not infer institutional review or epistemic outcomes.
 - `current -> superseded`: a different candidate for the same logical URI is accepted and atomically becomes current.
 - `current -> access_withdrawn`: an authenticated storage instruction to deny ordinary retrieval is committed and its authority reference is preserved; CUCFS records enforcement, not the legitimacy of the institutional decision.
@@ -204,7 +204,7 @@ This proposal intentionally leaves the following unresolved:
 3. What transaction/commit protocol fits the current volume format and allocator?
 4. Should a same-byte re-ingestion create a new record instance, a new event referencing an existing immutable payload, or depend on caller intent?
 5. What is the exact event identity/idempotency contract?
-6. What are the bounded reason codes for quarantine, revocation, and tombstone events?
+6. What are the bounded reason codes for quarantine, storage access withdrawal, and tombstone events? Institutional revocation reason codes belong to the LKI governance process.
 7. What actor/authorization evidence must be carried into the storage layer?
 8. What compatibility treatment is required for existing `parent_stalk_id` values and existing volumes?
 9. What exact deterministic export naming and manifest schema should be standardized?
