@@ -794,3 +794,177 @@ The LKI HOSHI-001 envelope is now merged as a repository baseline, but it is not
 - **0.2.0 — 2026-12-26:** Completed Pass 1 data-lineage audit. Added nine trace reports, repository commit snapshots, verified ingestion/persistence boundaries, civic-harvest defect, lossy Almanac projections, Chronovisor bridge details, TPAC synthetic-input boundary, Bio-Lattice export boundary, shared-schema comparison and findings ECO-015 through ECO-026.
 - **0.3.0 — 2026-12-26:** Completed Pass 2 governance/trust/safety/execution audit. Added findings ECO-027 through ECO-040; distinguished Lumen's Python kernel from browser provider execution; traced quarantine, reset, OCP, Hoshi local API/review trust boundaries, finite-value and threshold divergences, pure validator limitations, DSSP implementation maturity, Charter proposal status, and the newly merged HOSHI-001 envelope.
 - **0.4.0 — 2026-12-26/27:** Completed Pass 3 across all 31 default-branch repositories. Added the repository capability/maturity map and commit snapshot, observed dependency/integration graph, contract compatibility matrix, current CI/test snapshot, duplication/migration-risk register, archived lineage, persistence/security/privacy boundaries, options and findings ECO-041 through ECO-055. No production code, contracts or governance decisions changed.
+
+
+---
+
+## 5. Pass 4 — Apophatic architecture simplification audit
+
+**Audit date:** 2026-12-28  
+**Status:** Preliminary source-based audit; recommendations are not adopted architecture.  
+**Scope:** Focused review of LKI, Lumen, Hoshi Engine, fource-md-kernel, fource-cuc-core, CUCFS, Veyra, and the Charter. This pass reuses the Pass 3 inventory; it is not a fresh line-by-line audit of all 31 repositories.
+
+### 5.1 Governing test
+
+This pass asks what can be removed, consolidated, simplified, or deferred without impairing the Institute's ability to preserve knowledge, investigate questions, evaluate evidence, reproduce research, govern decisions, and maintain continuity.
+
+The governing test is institutional necessity, not conceptual elegance. A subsystem belongs in the mandatory institutional core only if the Institute cannot reliably perform an essential function without it. A research tool may be valuable without being a mandatory institutional dependency.
+
+This is a subtraction audit, not authorization to delete repositories, erase history, weaken safety, collapse epistemic distinctions, or centralize authority.
+
+### 5.2 Minimum coherent institution
+
+The smallest credible LKI must retain:
+
+1. **Preservation:** source material and institutional records with stable identity, provenance, timestamps, integrity metadata, and recoverable history.
+2. **Epistemic distinction:** sources, observations, claims, hypotheses, interpretations, reviews, decisions, and unknowns remain distinguishable.
+3. **Research:** questions, methods, inputs, code/configuration, outputs, limitations, and reproducible run records.
+4. **Evaluation:** evidence review, contradiction, correction, uncertainty, explicit HOLD/rejection, and non-self-certifying decisions.
+5. **Stewardship:** authority, conflicts, approvals, revocation, access, and accountability without model or subsystem self-authorization.
+6. **Continuity:** export, backup, restore, migration, provider replacement, and steward handoff.
+7. **Access and utility:** a comprehensible interface and practical ways to search, learn, contribute, and apply knowledge.
+
+These are institutional functions. They do not require seven services, seven repositories, a custom filesystem, a universal AI runtime, proprietary algebra, or autonomous-agent mesh.
+
+### 5.3 Initial subtraction findings
+
+#### A. CUC/rune machinery is not a prerequisite for institutional legitimacy
+
+**Evidence:** fource-cuc-core describes itself as research software/prototype and acknowledges overlap with fource-md-kernel. Lumen, Hoshi Engine, Rune Forge, CUC-related projects, and bio-lattice-cuc contain related gate vocabulary but materially different formulas, thresholds, finite-value handling, and witness/authority semantics. Pass 3 recorded these divergences.
+
+**Recommendation:** Keep CUC algebra, rune systems, coherence scores, and simulation-specific Q-states as optional research/diagnostic instruments. Do not make them mandatory for record admission, source authenticity, epistemic promotion, steward authorization, or ordinary LKI operation. Use explicit, inspectable predicates and recorded decisions for institutional tasks.
+
+**Do not remove:** deterministic validation, finite-number checks in numerical code, provenance, evidence/interpretation separation, independent review, or fail-closed behavior.
+
+#### B. CUCFS should not be on the critical path for the first functioning Institute
+
+**Evidence:** LKI's CUCFS README describes a buildable, CI-tested Rust v2.1 implementation with mkfs, ingest, fsck, and extract. It explicitly says production qualification is not established, mounting is disabled, crash consistency and recovery remain unresolved, and CUCFS must not be the sole copy of irreplaceable data.
+
+**Recommendation:** Keep CUCFS as a distinct storage research track. Do not make the LKI archive, record model, or daily research workflow depend on CUCFS lifecycle implementation. Prefer replaceable storage adapters and ordinary export/backup formats while durability qualification proceeds independently.
+
+**Do not remove:** CUCFS source history, tests, lifecycle characterization, integrity work, or the option to adopt it after qualification.
+
+#### C. Persistence complexity must be classified before integration
+
+**Evidence:** Lumen contains browser workspace/storage and IndexedDB functionality, a Python SQLite/Turso-capable ledger, and other persistence surfaces. Hoshi Engine has a separate SQLite database. CUCFS is a separate volume-based prototype. GitHub repositories, Pages, Actions artifacts, and external archives have different access, privacy, durability, and deletion properties. Pass 3 found no end-to-end institutional archive spanning these stores.
+
+**Recommendation:** Stop describing these stores collectively as one archive. Classify each as working draft/cache, local operational state, durable institutional record store, immutable source/artifact store, publication/export, or backup. Select one primary operational record store only after testing security, export, backup, restore, and migration. Keep other stores as replaceable workspaces, adapters, or research tracks. Do not introduce automatic multi-store synchronization before conflict, idempotency, deletion, and recovery semantics are tested.
+
+**Do not remove:** local-first/offline capability, portable exports, independent copies, or distributed participation. One operational source of truth per record is not one centralized institution or one physical copy.
+
+#### D. Lumen should be a coherent front door, not the mandatory home of every capability
+
+**Evidence:** Lumen contains the Research Desk, ten specialist workstations/archetypes, model-provider routing, CAD tooling, Veyra research, source ingestion, evidence/review modules, visual retention, hardware surfaces, and multiple guard/persistence paths. Its README already presents the Research Desk as the default entry point and places specialist tools under advanced controls. Its older ARCHITECTURE.md describes a different six-module topology and a broader central-runtime role.
+
+**Recommendation:** Preserve the Research Desk as the ordinary user experience. Treat specialist workstations as optional modules with explicit boundaries. Limit Lumen's mandatory role to research navigation, interaction, coordination, review surfaces, and transparent service connections. Keep domain computation, durable storage, and authoritative validation independently testable rather than hidden inside UI flows.
+
+**Documentation action:** Reconcile stale architecture descriptions with the current entry point and actual service boundaries. Do not create another competing overview.
+
+#### E. Hoshi Engine's core should be narrower than its research and cognitive features
+
+**Evidence:** Hoshi Engine combines Flask/SQLite service and memory structures with file ingestion, parser/router, Garden/Almanac, signed capsule import, academic/catalog harvesting, stratigraphy, civic/environmental harvesting, and scheduled research workflows. Pass 3 identifies local API caller-authentication and review-authority limitations.
+
+**Recommendation:** Define the minimal Hoshi service boundary as source/artifact intake, provenance-preserving storage, retrieval, export, and explicit health. Keep catalog hunters, civic harvesters, stratigraphy, Almanac presentation, cognitive routing, and specialized sweeps as optional jobs/adapters. Do not treat memory scores or caller-supplied actor fields as institutional review or authenticated authority. Resolve the local-browser/API trust boundary before expanding write-capable browser integrations.
+
+**Do not remove:** existing research outputs or provenance; optional harvesters may remain useful independent tools.
+
+#### F. md-kernel and CUC-core need less overlap, not a universal shared runtime
+
+**Evidence:** fource-md-kernel contains versioned mandate/dossier/claim/delta contracts, validators, schemas, fixtures, and conformance work. fource-cuc-core contains experimental algebra, compiler, VM, CLI, and neural prototypes. Both contain overlapping algebraic concepts; CUC-core's README says canonical ownership and conformance must be established rather than inferred from similar names. The kernel ownership/conformance register remains proposed.
+
+**Recommendation:** Keep md-kernel focused on deterministic, domain-bounded validation of explicit research and engineering contracts. Keep CUC-core focused on experimental algebra/VM research. Do not make LKI depend on the CUC VM or phase-layer neural prototypes. Do not add cross-repository runtime dependencies merely to eliminate duplicated formulas; first establish whether the formulas are the same mathematical object and publish conformance fixtures. Keep ownership assignments proposed until adopted through governance.
+
+#### G. Veyra and other domain workbenches belong in the laboratory, not the institutional kernel
+
+**Evidence:** Veyra is located under Lumen's research tree and has its own engine, atelier, run workflow, and tests. Its outputs are simulation artifacts with bounded assumptions, not direct evidence of biological viability or a general theory of imagination.
+
+**Recommendation:** Keep Veyra as a versioned experimental project with reproducible inputs and outputs. It should use LKI research-record and provenance conventions, but the Institute must not require Veyra-specific mechanics to ingest, review, preserve, or publish other research. Apply the same boundary to CAD, HTE, Chronovisor, Bio-Lattice, and other specialized instruments.
+
+### 5.4 Identity and lifecycle: reduce the mandatory surface
+
+PR #32 proposes distinct institutional record identity, immutable record revision identity, artifact identity, provider-scoped storage-instance reference, mutable retrieval locator, and digest metadata. These distinctions can be valid, but the full hierarchy is not required for every first-stage record.
+
+**Recommendation for the next review of PR #32:**
+
+- Define the minimum record as one immutable, versioned record object with stable identifier, record type, schema version, provenance, explicit status/review references, and precisely scoped integrity digest.
+- Represent revisions as new immutable record versions linked to predecessors. Do not require both a stable logical record ID and separate revision ID in every context until a concrete producer/consumer requires both.
+- Introduce a separate artifact/blob identity only when a binary or independently reusable object must be referenced by multiple records, replicated, or stored independently. Do not require an artifact object for every text record.
+- Keep storage locators provider-specific and mutable; do not expose CUCFS stalk_id as a global identity.
+- Keep digest scope explicit. A digest is integrity evidence, not provenance authentication, truth, review, or authority.
+- Preserve v1 schema and legacy relations during migration. Do not fabricate revision history or promote old links into reviewed evidence relations.
+
+This reduces the mandatory schema surface; it is not a ratification or finalized identity decision. PR #27, #31, and #32 remain review artifacts; no schema/runtime migration is authorized.
+
+### 5.5 Documentation and coordination subtraction
+
+The existing LKI master dossier already declares itself the durable ecosystem index and asks future reviews to update it rather than create competing master overviews. Lumen also contains an ecosystem reinforcement plan and older architecture/manifest documents with overlapping role and roadmap content.
+
+**Recommendation:**
+1. Retain one ecosystem master dossier as audit index and capability/dependency map.
+2. Keep repository READMEs operational: purpose, status, start-here link, limitations.
+3. Keep normative contracts in one nominated location, with derived copies clearly marked and tested.
+4. Keep research manuscripts, domain specifications, and historical records; do not mistake intellectual breadth for architectural duplication.
+5. Track implementation tasks in bounded PRs/issues rather than competing roadmap documents.
+6. Mark architecture statements as implemented, proposed, deprecated, or unknown.
+
+### 5.6 Minimal target topology
+
+| Responsibility | Minimal implementation boundary | Optional extensions |
+|---|---|---|
+| Institutional governance | Charter principles, adopted policies, steward procedures, decision record | Distributed councils, delegated roles, advanced autonomy policy |
+| Research workspace | Lumen Research Desk or replaceable interface | Specialist archetypes, CAD, manuscript, visual/hardware tools |
+| Record validation | Small deterministic schemas/validators; explicit evidence/review distinctions | Advanced conformance tiers, domain gates |
+| Archive/service | One operational record store with source retention, search, export, backup, restore | Hoshi adapters, CUCFS backend, replicated storage |
+| Research execution | Reproducible packages with inputs, methods, code revision, environment, outputs, limitations | Veyra, HTE, CAD, Bio-Lattice, Chronovisor |
+| Intelligence assistance | Optional model-provider adapter; model output remains untrusted proposal/synthesis | Multi-agent routing, autonomous sweeps, model ensembles |
+
+A first Institute can begin with one steward, one reliable archive, one usable research interface, a small record vocabulary, reproducible research packages, and documented review/backup procedures. It need not wait for a universal storage engine, distributed mesh, general-purpose cognitive OS, or complete algebraic runtime.
+
+### 5.7 Complexity that must not be subtracted
+
+- Preservation of original sources and historical versions.
+- Traceable provenance and explicit digest scope.
+- Distinction among source, observation, claim, hypothesis, synthesis, review, and decision.
+- Contradictions, failed experiments, uncertainty, and unknowns.
+- Independent review and separation of proposal from authorization.
+- Explicit HOLD/rejection and correction/revocation paths.
+- Export, backup, restore, and steward continuity.
+- Privacy, safety, least privilege, and protection against unauthorized side effects.
+- Reproducible research methods and limitations.
+- Accessible workflows and practical public benefit.
+
+Do not replace these with one confidence score, opaque coherence metric, unreviewable model, or centralized authority.
+
+### 5.8 Prioritized simplification sequence
+
+**Priority 0 — preserve safety and truthfulness**
+1. Continue the previously identified Lumen browser quarantine/action-boundary remediation. Quarantined inputs must not reach providers or side effects.
+2. Retain Hoshi local API trust-boundary work as a prerequisite for expanding browser-originated writes.
+3. Keep unratified ownership, schema, Charter, and storage proposals labeled proposed.
+
+**Priority 1 — reduce institutional coupling**
+1. Revise PR #32 so the minimum record/revision model is explicit and optional artifact identity is not mandatory for every record.
+2. Define persistence classes and test the primary-store decision; do not treat IndexedDB, SQLite/Turso, GitHub artifacts, and CUCFS as one archive.
+3. Make CUC/rune scores and CUC-core runtime optional research capabilities, not institutional prerequisites.
+4. Keep PR #31 draft while CUCFS remains outside the critical institutional path.
+
+**Priority 2 — simplify user and service boundaries**
+1. Keep Lumen Research Desk as default; move specialist tools behind optional modules.
+2. Narrow Hoshi's mandatory service role and separate optional harvesting/research jobs.
+3. Align Lumen architecture documentation with the actual Research Desk and service boundaries.
+4. Establish one documentation index and avoid parallel master roadmaps.
+
+**Priority 3 — qualify optional infrastructure**
+1. Continue CUCFS durability, crash-consistency, recovery, and lifecycle qualification independently.
+2. Test actual Lumen/Hoshi/kernel producer-consumer exchanges at pinned revisions.
+3. Add distributed synchronization or multi-agent coordination only when a real use case and recovery protocol justify them.
+
+### 5.9 Non-actions and limits
+
+- No repositories were deleted, archived, merged, renamed, or consolidated.
+- No runtime code, schema, branch protection, credentials, or governance settings were changed.
+- No PR was merged or closed by this audit.
+- No claim is made that the proposed minimum topology is already implemented.
+- This pass uses selected default-branch documentation/source and the Pass 3 inventory; a subsequent implementation-level audit must trace concrete call paths and tests before code removal or subsystem retirement.
+
+**Pass 4 preliminary conclusion:** The principal over-complexity is not the number of repositories. It is the tendency for optional research machinery, repeated gate semantics, multiple persistence mechanisms, and aspirational architecture descriptions to become entangled with essential institutional functions. The safest subtraction is to narrow the mandatory core, make specialist capabilities optional, and preserve provenance, evidence, governance, and continuity as non-negotiable functions.
