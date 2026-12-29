@@ -34,8 +34,8 @@ Keep these concepts distinct:
 - **Logical URI:** mutable name/locator that can have multiple record instances over time.
 - **Lifecycle event:** immutable transition record with event ID, target record ID, event type, timestamp, prior/current state, and optional caller-supplied actor/authorization reference.
 - **Current pointer:** derived mapping from logical URI to at most one current accepted record instance.
-- **Historical record:** an accepted record that was current previously but has been superseded, revoked, or tombstoned. Historical records remain addressable unless a separately specified retention policy says otherwise.
-- **Quarantined candidate:** an ingested record that failed a defined validation/policy step. It is not current accepted content.
+- **Historical record:** an accepted record that was current previously but has been superseded, had retrieval access withdrawn, or been tombstoned. Historical records remain addressable unless a separately specified retention policy says otherwise.
+- **Quarantined candidate:** an ingested storage record that failed a defined CUCFS storage-integrity or provider-policy check, or was placed on a documented storage hold. It is not current retrievable content. This state does not express institutional review or epistemic assessment.
 - **RAG edge:** derived relationship between exact record-instance IDs in the current accepted set. It is not a claim-evidence relation.
 
 A byte-identical re-ingestion is still a distinct ingestion event. Whether it creates a new record instance or resolves to an existing immutable instance is a future deduplication decision; it must not be inferred from the current BLAKE3 digest field.
@@ -48,26 +48,26 @@ The following are lifecycle states, not necessarily literal on-disk flags. A fut
 |---|---|---:|---:|
 | `candidate` | Ingested; validation decision not yet committed | No | Yes |
 | `current` | Accepted version selected as current for its URI | Yes | Yes |
-| `quarantined` | Candidate rejected or held by a defined storage/policy check | No | Yes |
-| `superseded` | Previously current accepted version replaced by a newer accepted version | No | Yes |
-| `revoked` | Explicitly withdrawn from current use by a recorded revocation event | No | Yes, unless separately governed |
-| `tombstoned` | Explicit logical deletion marker; payload retention/deletion remains a separate policy | No | Policy-dependent |
+| `quarantined` | Candidate withheld after a defined CUCFS storage-integrity or provider-policy check/hold | No | Yes, subject to retention policy |
+| `superseded` | Previously current accepted storage instance replaced by a newer accepted instance | No | Yes, subject to retention policy |
+| `access_withdrawn` | Provider has applied an authenticated instruction to deny ordinary retrieval; CUCFS records the instruction reference but does not adjudicate its institutional authority | No | Policy-dependent |
+| `tombstoned` | Explicit storage visibility/retention marker; payload retention/deletion remains a separate policy | No | Policy-dependent |
 
-Do not collapse `quarantined` and `revoked`: quarantine concerns a candidate or storage/policy condition; revocation concerns an explicit withdrawal of an accepted record. Do not equate `tombstoned` with physical erasure.
+Do not collapse `quarantined` and `access_withdrawn`: quarantine concerns a candidate or storage/policy hold; access withdrawal applies an explicit instruction to deny retrieval of a stored instance. Institutional revocation is a governance decision outside CUCFS; CUCFS may enforce a properly authenticated storage instruction without deciding whether the issuing actor had legitimate institutional authority. Do not equate `tombstoned` with physical erasure.
 
 ### 4.1 Transition rules
 
 - `candidate -> current`: validation succeeds and the acceptance operation commits.
-- `candidate -> quarantined`: validation fails or a defined hold condition is recorded.
+- `candidate -> quarantined`: a CUCFS storage-integrity check fails or a defined provider-side hold condition is recorded. CUCFS validation must not infer institutional review or epistemic outcomes.
 - `current -> superseded`: a different candidate for the same logical URI is accepted and atomically becomes current.
-- `current -> revoked`: an explicit revocation event is committed; no automatic inference from a failed replacement.
-- `current -> tombstoned`: an explicit deletion/tombstone event is committed under a defined policy.
+- `current -> access_withdrawn`: an authenticated storage instruction to deny ordinary retrieval is committed and its authority reference is preserved; CUCFS records enforcement, not the legitimacy of the institutional decision.
+- `current -> tombstoned`: an explicit storage tombstone event is committed under a defined policy. Institutional revocation, storage access withdrawal, tombstoning, and physical erasure remain distinct events and decisions.
 - `superseded -> current`: restoration is an explicit event that selects the historical record as current; it must not rewrite the old record's identity or payload.
 - `quarantined -> current`: only after a new, explicit re-evaluation/acceptance event; quarantine history remains visible.
 - `quarantined -> superseded` is not a normal transition: a rejected candidate was never an accepted current version.
 - Terminal or otherwise unsupported transitions fail closed. A new evaluation creates a new event rather than editing prior history.
 
-The exact authorization policy for revocation, restoration, and tombstoning belongs to the LKI governance/operations layer. CUCFS should validate required event structure and preserve the supplied authorization reference, not decide who has institutional authority.
+The institutional authorization policy for revocation and restoration belongs to LKI governance/operations. CUCFS may enforce a storage access-withdrawal or tombstone instruction only under the provider's authenticated command boundary; it validates event structure and preserves the supplied authorization reference but does not decide who has institutional authority or whether an institutional revocation is justified.
 
 ## 5. Ingestion transaction semantics
 
@@ -91,7 +91,7 @@ For a failing candidate at URI U:
 1. Allocate a distinct record-instance ID.
 2. Preserve candidate bytes and digest if the configured policy permits retention.
 3. Record the rejection/hold reason using a bounded, versioned reason code and optional diagnostic.
-4. Mark the candidate quarantined.
+4. Mark the candidate quarantined for the defined CUCFS storage-integrity or provider-policy reason.
 5. Leave any existing current accepted pointer U -> A unchanged.
 6. Do not create current RAG edges from the rejected candidate.
 
@@ -147,7 +147,7 @@ Export must refuse path traversal, symlink escapes, and overwrites unless an exp
 
 ## 9. Revocation, tombstones, and retention
 
-Revocation and tombstoning are distinct logical events. Neither automatically implies secure physical erasure.
+Institutional revocation, storage access withdrawal, tombstoning, and physical erasure are distinct. A CUCFS access-withdrawal event records enforcement of an authenticated storage instruction; it is not itself an institutional revocation decision. Neither access withdrawal nor tombstoning automatically implies secure physical erasure.
 
 A future retention policy must separately specify:
 - whether payload bytes remain retrievable after revocation;
