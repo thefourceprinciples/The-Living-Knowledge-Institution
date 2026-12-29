@@ -149,7 +149,7 @@ PR #31's candidate states (`candidate`, `current`, `quarantined`, `superseded`, 
 - `current`: the storage entry selected by the provider's current lookup mapping.
 - `quarantined`: the storage entry is retained but withheld from ordinary verified retrieval for a recorded storage/security reason.
 - `superseded`: a newer storage entry has replaced this entry in a defined lookup context; the old entry remains addressable by immutable instance identity if retained.
-- `revoked`: must not be a CUCFS-native assertion of institutional or epistemic revocation. At most, CUCFS may enforce an authenticated provider instruction to deny retrieval, while preserving the event and distinguishing the authority source.
+- `access_withdrawn`: a CUCFS storage state indicating that the provider has applied an authenticated instruction to deny ordinary retrieval. CUCFS preserves the instruction/authority reference but does not adjudicate its institutional legitimacy. An institutional `revoked` decision remains a separate governance event and must not be inferred from this storage state.
 - `tombstoned`: a storage visibility/retention marker, not proof of physical erasure. The record must disclose whether bytes remain, are inaccessible, or have been verifiably destroyed.
 
 CUCFS may report storage facts and enforce authenticated storage operations. It does not determine whether a claim is true, whether a source is institutionally accepted, or whether a steward has legitimate authority.
