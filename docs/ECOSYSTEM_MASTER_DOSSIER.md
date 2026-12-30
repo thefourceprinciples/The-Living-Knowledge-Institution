@@ -968,3 +968,29 @@ Do not replace these with one confidence score, opaque coherence metric, unrevie
 - This pass uses selected default-branch documentation/source and the Pass 3 inventory; a subsequent implementation-level audit must trace concrete call paths and tests before code removal or subsystem retirement.
 
 **Pass 4 preliminary conclusion:** The principal over-complexity is not the number of repositories. It is the tendency for optional research machinery, repeated gate semantics, multiple persistence mechanisms, and aspirational architecture descriptions to become entangled with essential institutional functions. The safest subtraction is to narrow the mandatory core, make specialist capabilities optional, and preserve provenance, evidence, governance, and continuity as non-negotiable functions.
+
+
+### 5.10 Pass 4 — final scope clarifications (proposed)
+
+1. **Institutional independence.** The Institute must remain usable if any
+   model provider, storage backend, or specialist subsystem is unavailable.
+   Preserve portable records, export, restore, and replaceable adapters.
+   This is a design requirement, not a claim of demonstrated recovery.
+2. **Practical utility.** Evaluate the minimum topology against real research
+   and public-benefit workflows, not merely successful component execution.
+   A steward should be able to preserve a source, examine a claim, record a
+   decision, and recover the record without specialist infrastructure knowledge.
+3. **Distributed participation.** A minimal starting deployment does not
+   imply centralized authority. Participation and exchange should remain
+   voluntary, portable, and reviewable; information transfer does not confer
+   authority or inherited trust. Advanced federation remains optional.
+4. **Governance status.** The target topology, ownership assignments,
+   disposition candidates, and charter amendments are proposals until
+   explicitly reviewed and adopted by authorized stewards. Validation of
+   a registry establishes structural consistency only, not approval,
+   factual completeness, or authority to execute a disposition.
+
+These clarifications do not authorize runtime changes, repository merges,
+archival, deletion, or governance ratification. Individual repository
+reviews must establish dependencies, unique capabilities, preservation needs,
+and consumer compatibility before any consolidation decision.
