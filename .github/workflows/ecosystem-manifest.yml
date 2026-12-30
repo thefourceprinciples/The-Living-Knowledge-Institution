@@ -16,12 +16,47 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Retrieve registry files through GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python - <<'PY'
+          import base64
+          import json
+          import os
+          import pathlib
+          import urllib.parse
+          import urllib.request
+
+          names = [
+              "ecosystem_manifest.v1.json",
+              "ecosystem_manifest.schema.v1.json",
+              "validate_ecosystem_manifest.py",
+              "test_ecosystem_manifest.py",
+          ]
+          root = pathlib.Path("registry")
+          root.mkdir(exist_ok=True)
+          for name in names:
+              url = (
+                  os.environ["GITHUB_API_URL"] + "/repos/"
+                  + os.environ["REPOSITORY"] + "/contents/registry/" + name
+                  + "?ref=" + urllib.parse.quote(os.environ["REVISION"], safe="")
+              )
+              request = urllib.request.Request(url, headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+              })
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  item = json.load(response)
+              if item.get("encoding") != "base64" or item.get("type") != "file":
+                  raise ValueError("Unexpected file response: " + name)
+              (root / name).write_bytes(base64.b64decode(item["content"]))
+          PY
       - name: Install validator dependency
         run: python -m pip install 'jsonschema==4.23.0'
       - name: Validate manifest
