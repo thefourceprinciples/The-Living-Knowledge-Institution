@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LKI Ecosystem Manifest V1",
+  "type": "object",
+  "properties": {
+    "manifest_id": {
+      "const": "LKI-ECOSYSTEM-MANIFEST-V1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "status": {
+      "const": "PROPOSED"
+    },
+    "organization": {
+      "const": "thefourceprinciples"
+    },
+    "authority": {
+      "const": "INVENTORY_ONLY"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "snapshot_date": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "repository",
+        "path",
+        "ref",
+        "document_version",
+        "snapshot_date"
+      ],
+      "additionalProperties": false
+    },
+    "governance": {
+      "type": "object",
+      "properties": {
+        "dispositions_are_proposed": {
+          "const": true
+        },
+        "automatic_execution": {
+          "const": false
+        },
+        "human_approval_required": {
+          "const": true
+        },
+        "deletion_authorized": {
+          "const": false
+        },
+        "migration_authorized": {
+          "const": false
+        },
+        "ratification_required": {
+          "const": true
+        }
+      },
+      "required": [
+        "dispositions_are_proposed",
+        "automatic_execution",
+        "human_approval_required",
+        "deletion_authorized",
+        "migration_authorized",
+        "ratification_required"
+      ],
+      "additionalProperties": false
+    },
+    "inventory": {
+      "type": "object",
+      "properties": {
+        "expected_repository_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "archived_repository_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "commit_snapshot_complete": {
+          "type": "boolean"
+        },
+        "dependency_audit_complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "expected_repository_count",
+        "archived_repository_count",
+        "commit_snapshot_complete",
+        "dependency_audit_complete"
+      ],
+      "additionalProperties": false
+    },
+    "repositories": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/repository"
+      }
+    }
+  },
+  "required": [
+    "manifest_id",
+    "schema_version",
+    "status",
+    "organization",
+    "authority",
+    "source",
+    "governance",
+    "inventory",
+    "repositories"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "repository": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "enum": [
+            "INSTITUTION",
+            "WORKSPACE",
+            "KNOWLEDGE_SERVICE",
+            "VALIDATION",
+            "GOVERNANCE",
+            "INTELLIGENCE_RESEARCH",
+            "MATHEMATICAL_RESEARCH",
+            "SYMBOLIC_RESEARCH",
+            "EXPERIMENTAL_WORKBENCH",
+            "SCIENTIFIC_RESEARCH",
+            "HISTORICAL",
+            "RESEARCH_WORKBENCH",
+            "ENGINEERING_RESEARCH",
+            "ORGANIZATIONAL_INFRASTRUCTURE"
+          ]
+        },
+        "disposition": {
+          "enum": [
+            "KEEP_CANONICAL",
+            "KEEP_RESEARCH",
+            "KEEP_OPTIONAL",
+            "ARCHIVE",
+            "REVIEW_REQUIRED",
+            "MERGE_INTO"
+          ]
+        },
+        "currently_archived": {
+          "type": "boolean"
+        },
+        "merge_target": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "category",
+        "disposition"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "disposition": {
+                "const": "MERGE_INTO"
+              }
+            },
+            "required": [
+              "disposition"
+            ]
+          },
+          "then": {
+            "required": [
+              "merge_target"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "merge_target"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
