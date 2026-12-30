@@ -1,0 +1,218 @@
+{
+  "manifest_id": "LKI-ECOSYSTEM-MANIFEST-V1",
+  "schema_version": "1.0.0",
+  "status": "PROPOSED",
+  "organization": "thefourceprinciples",
+  "authority": "INVENTORY_ONLY",
+  "source": {
+    "repository": "The-Living-Knowledge-Institution",
+    "path": "docs/ECOSYSTEM_MASTER_DOSSIER.md",
+    "ref": "audit/apophatic-architecture-simplification-v0-1",
+    "document_version": "0.4.0",
+    "snapshot_date": "2026-12-26"
+  },
+  "governance": {
+    "dispositions_are_proposed": true,
+    "automatic_execution": false,
+    "human_approval_required": true,
+    "deletion_authorized": false,
+    "migration_authorized": false,
+    "ratification_required": true
+  },
+  "inventory": {
+    "expected_repository_count": 31,
+    "archived_repository_count": 2,
+    "commit_snapshot_complete": false,
+    "dependency_audit_complete": false
+  },
+  "repositories": [
+    {
+      "name": "The-Living-Knowledge-Institution",
+      "role": "Institutional governance and storage research",
+      "category": "INSTITUTION",
+      "disposition": "KEEP_CANONICAL"
+    },
+    {
+      "name": "Lumen",
+      "role": "Research workspace and institutional interface",
+      "category": "WORKSPACE",
+      "disposition": "KEEP_CANONICAL"
+    },
+    {
+      "name": "hoshi-engine",
+      "role": "Source ingestion and knowledge services",
+      "category": "KNOWLEDGE_SERVICE",
+      "disposition": "KEEP_CANONICAL"
+    },
+    {
+      "name": "fource-md-kernel",
+      "role": "Research contracts and deterministic validation",
+      "category": "VALIDATION",
+      "disposition": "KEEP_CANONICAL"
+    },
+    {
+      "name": "charter-of-autonomous-stewardship",
+      "role": "Constitutional and governance development",
+      "category": "GOVERNANCE",
+      "disposition": "KEEP_CANONICAL"
+    },
+    {
+      "name": "stewarded-stochastic-intelligence",
+      "role": "Stewarded intelligence and adapter research",
+      "category": "INTELLIGENCE_RESEARCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "coherence-under-constraint",
+      "role": "CUC theory and executable research",
+      "category": "MATHEMATICAL_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "fource-a-coherence-math",
+      "role": "Coherence mathematics and ledger research",
+      "category": "MATHEMATICAL_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "fource-cuc-core",
+      "role": "CUC algebra and computational runtime research",
+      "category": "MATHEMATICAL_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "rune-forge",
+      "role": "Symbolic lexicon and tooling",
+      "category": "SYMBOLIC_RESEARCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "fource-script-gates",
+      "role": "Script gate and bridge research",
+      "category": "SYMBOLIC_RESEARCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "cuc-habitat",
+      "role": "Synthetic multi-agent evaluation environment",
+      "category": "EXPERIMENTAL_WORKBENCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "darkness-functional",
+      "role": "Dark-Sector Stewardship Program research",
+      "category": "SCIENTIFIC_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "nonsofic-obstruction-lab-",
+      "role": "Formal obstruction and proof-dependency research",
+      "category": "MATHEMATICAL_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "hte-resonance-observatory",
+      "role": "HTE reference experiments and replay",
+      "category": "SCIENTIFIC_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "clavis-harmonica",
+      "role": "Harmonic research and falsification",
+      "category": "SCIENTIFIC_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "hte-triple-engine",
+      "role": "Historical HTE implementation",
+      "category": "HISTORICAL",
+      "disposition": "ARCHIVE",
+      "currently_archived": true
+    },
+    {
+      "name": "Hoshi",
+      "role": "Historical Hoshi recovery material",
+      "category": "HISTORICAL",
+      "disposition": "ARCHIVE",
+      "currently_archived": true
+    },
+    {
+      "name": "Chronovisor",
+      "role": "Historical source consistency research",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "bio-lattice",
+      "role": "Biomedical and phytochemical research",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "bio-lattice-cuc",
+      "role": "Coupled biological simulation research",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "civic-ledger",
+      "role": "Civic data and ledger interface",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "aero-scale-diag",
+      "role": "Engineering diagnostics research",
+      "category": "ENGINEERING_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "cad01-aperture-observatory",
+      "role": "CAD observatory and engineering telemetry",
+      "category": "ENGINEERING_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "fource-a-observatory",
+      "role": "Fource-A measurement and analysis",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "Entropic-Boundary-Cosmology",
+      "role": "Cosmological simulation research",
+      "category": "SCIENTIFIC_RESEARCH",
+      "disposition": "KEEP_RESEARCH"
+    },
+    {
+      "name": "UFT-Astronomical-Clock",
+      "role": "Astronomical clock research",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "Clavicula-Lumenosi-",
+      "role": "Symbolic research interface",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "Divination-Atlas",
+      "role": "Specialized research interface",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": "oracle-astrolabe",
+      "role": "Specialized computational interface",
+      "category": "RESEARCH_WORKBENCH",
+      "disposition": "REVIEW_REQUIRED"
+    },
+    {
+      "name": ".github",
+      "role": "Organization configuration and profile",
+      "category": "ORGANIZATIONAL_INFRASTRUCTURE",
+      "disposition": "KEEP_CANONICAL"
+    }
+  ]
+}
