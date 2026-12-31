@@ -116,3 +116,49 @@ The exact ratified status of any charter or governance instruments is not establ
 ## 9. Acceptance status
 
 CSDP-001 is NOT COMPLETE. This is an initial, source-pinned inventory, not the full five-deliverable orientation. Independent review remains required. No changes to runtime, permissions, governance or deployments have been made.
+
+
+## 10. Follow-up source review (same pinned snapshot)
+
+The following first-party documents were inspected after the tree pass:
+
+- `docs/CANONICAL_OWNERSHIP_AND_DEPENDENCY_MAPPING.md` (blob `72ff38c4053bb0b8982e0b999e11878d0eaa3746b40fa7561b13aa543b93bba4`): explicitly PROPOSED, advisory architecture, implementation not authorized, Charter status proposed/not ratified. It nominates LKI, Lumen, Hoshi, Kernel, DSSP, SSI, CUC Core and CUCFS responsibilities. These are not adopted ownership assignments.
+- `docs/ECOSYSTEM_DISPOSITION_REVIEW_V1.md` (blob `5659119fd8834fa984bdb987b3a4e0e3c71ad9f80176fc99cdbcbcc033fab0a8`): preliminary proposed disposition; explicitly says inventory and dependency audit incomplete and no move/delete/archive/merge/dependency changes are authorized.
+- `docs/EPISTEMIC_AUTHORITY_RECONCILIATION.md` (blob `c9437b91e73ef0779372b9c11bc13d88103395c2c806f9a6e83902f4ad35ccd1`): PROPOSED; separates epistemic assessment, verification, institutional review, authorization, custody/integrity; explicitly rejects automatic equivalence between subsystem states and institutional authority.
+- `docs/INTEGRATION_CONTRACT_RECONCILIATION.md` (blob `2b27f279fdd72e4e347b64a902b74994b91835c24161f5e4341b610bf1a1601c`): proposed integration boundaries; further exact contract and compatibility review required.
+- `docs/LKI_IDENTITY_AND_LIFECYCLE_RECONCILIATION_V0_1.md` (blob `8d76ce5343c57031e8d87d69502c4869e542697423b5260d23f4aca0776bb86a`): identity/lifecycle reconciliation proposal; not evidence of end-to-end deployed lifecycle.
+- `docs/UNIFIED_INSTITUTION_ARCHITECTURE_AND_IMPLEMENTATION_PLAN_V1.md` (blob `c60830f4751e26b2d4be26de71b8ab36179d7c1f5a5e4e02f170d089afd22a49`): proposed synthesis and implementation sequence. It explicitly distinguishes verified implementation, documented design, proposed, unknown and steward-accepted. It warns not to restart the ecosystem-wide audit for routine implementation work and not to treat hashes/tests as authority.
+- `registry/ecosystem_manifest.v1.json` (blob `8cd8b7a5b7e4436cc2c8ecffdfd82bf1af098a3f5855961860af39397fe7b6fb`): status PROPOSED, authority INVENTORY_ONLY, snapshot date 2026-12-26, expected_repository_count 31, archived_repository_count 2, commit_snapshot_complete false, dependency_audit_complete false. It lists 31 repository entries with proposed roles/dispositions; those entries are not independently verified by this scoped report.
+- `docs/cucfs/README.md` (blob `f9ab37c2d4c0a3fc9ee93bbc910df56abbf27e4b89196a1a148e24091419d722`): describes CUCFS Rust v2.1 as buildable and CI-tested, while explicitly stating production qualification is not established and advising against using it as the sole copy for irreplaceable data.
+
+## 11. Refined redundancy, contradiction and dependency register
+
+| ID | Area | Evidence-backed finding | Required treatment |
+|---|---|---|---|
+| R-007 | Ecosystem inventory | Manifest is an inventory-only proposal based on a 2026-12-26 dossier snapshot; both commit snapshot and dependency audit are explicitly incomplete. | Do not present the 31 entries as a verified current ecosystem inventory. The manifest is a lead list for future authorized repository-level inspection. |
+| R-008 | Ownership authority | Canonical ownership map explicitly labels itself PROPOSED and says implementation is not authorized. | Treat all owner assignments as nominations, not canonical ownership. |
+| R-009 | Disposition authority | Disposition review explicitly prohibits inferring approval to move, delete, archive, merge or change dependencies. | No repository lifecycle action is permitted by this review. |
+| R-010 | Unified architecture | Unified architecture plan is a synthesis/routing proposal and does not replace contracts, ownership registers or governance. | Use it as a navigation aid, not as a new canonical source of truth. |
+| R-011 | CUCFS qualification | CUCFS documentation distinguishes buildable/CI-tested from production-qualified and identifies durability, crash consistency, concurrency, migration and recovery gaps. | Keep CUCFS replaceable and do not nominate it as sole preservation layer. |
+| R-012 | Contract layering | Epistemic reconciliation distinguishes structural validity, integrity, scientific validation, authorization and custody. | Preserve these as separate dimensions in any consolidation proposal; avoid one collapsed status field. |
+
+## 12. Updated consolidation direction (proposal only)
+
+The repository already contains multiple reconciliation artifacts. The least disruptive path is not to create another broad architecture framework. Instead:
+
+1. Use the existing unified architecture plan as an index/sequence proposal, while preserving the underlying contract and governance documents.
+2. Add a compact authoritative-status index only after the steward confirms the ratification/approval sources; until then, label status UNKNOWN rather than guessing.
+3. Treat the ecosystem manifest as a candidate register, not a verified repository inventory. A separate authorization is needed to inspect its 30 external entries.
+4. Keep CUCFS as an optional, experimental storage implementation with explicit preservation caveats.
+5. Reconcile overlapping docs by linking and status metadata first; propose archival/supersession only after source comparison and independent review. No deletion or movement is proposed in this milestone.
+
+## 13. Remaining CSDP-001 work
+
+This scoped pass still requires:
+- Full content review of the remaining architecture, artifact interchange, FOURCE-Link, CUCFS audit/version and recovery records.
+- Verification of the manifest schema and validator behavior within this repository.
+- A claim-level governance register identifying exact ratification/approval evidence or recording UNKNOWN.
+- Exact path-level provenance for each inventory item where the source matters to a proposed disposition.
+- Independent steward review of the report.
+
+The wider ecosystem inventory remains out of scope. No external repository has been inspected or assigned a verified current status.
