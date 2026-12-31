@@ -1,0 +1,62 @@
+"""Evidence-bounded epistemic assessment; never evaluates semantic truth or consciousness."""
+import json
+from resolve_evidence import ROOT, report as evidence_report
+from validate_self_model import read_json, validate
+
+
+def assess_item(item, receipts):
+    """Classify only evidence-location coverage for one self-model item."""
+    if item.get("kind") == "unknown" or not item.get("evidence"):
+        return "unknown"
+    if any(receipt.get("status") != "resolved" for receipt in receipts):
+        return "evidence_incomplete"
+    return "evidence_located"
+
+
+def assess(model, root=ROOT):
+    evidence = evidence_report(model, root)
+    by_item = {}
+    for record in evidence["records"]:
+        key = (record["group"], record["id"])
+        by_item.setdefault(key, []).append(record["receipt"])
+    items = []
+    for group in ("capabilities", "claims"):
+        for item in model[group]:
+            receipts = by_item.get((group, item["id"]), [])
+            items.append({
+                "group": group,
+                "id": item["id"],
+                "source_category": item.get("kind", item.get("status", "unknown")),
+                "evidence_location": assess_item(item, receipts),
+                "receipts": receipts,
+            })
+    return {
+        "assessment_version": "awakening-003.v1",
+        "scope": "structural_validity_and_local_pinned_evidence_location",
+        "items": items,
+        "limitations_present": bool(model.get("limitations")),
+        "open_questions_present": bool(model.get("open_questions")),
+        "semantic_truth_verified": False,
+        "source_support_verified": False,
+        "source_independence_verified": False,
+        "deployment_verified": False,
+        "consciousness_assessed": False,
+        "subjective_experience_assessed": False,
+        "authority_granted": False,
+        "external_repositories_accessed": False,
+    }
+
+
+def main():
+    model = read_json(ROOT / "registry/lumen-self-model.seed.v1.json")
+    schema = read_json(ROOT / "schemas/lumen-self-model.v1.schema.json")
+    validate(model, schema)
+    result = assess(model)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if any(item["evidence_location"] == "evidence_incomplete"
+           for item in result["items"]):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
