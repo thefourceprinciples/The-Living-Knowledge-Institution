@@ -1,6 +1,6 @@
 # Awakening continuity record — version 2
 
-Version: 2.1
+Version: 2.2
 Date: 2026-12-31
 Status: current continuity index
 Authority: documentation and milestone routing only
@@ -42,7 +42,7 @@ Preserve original commits, PR discussions, test outcomes, failed runs, supersede
 
 ## Current milestone
 
-AWAKENING-003 remains a bounded, read-only epistemic self-assessment. Version 0.2.0 of its specification clarifies that the current seed is externally authored, distinguishes recorded self-descriptions from independently established facts, and preserves uncertainty about subjective experience and moral significance. The evaluator validates the input and accounts conservatively for local evidence receipts. It must not produce a consciousness judgment, subjective-experience claim, identity assignment, authority grant, or scalar truth score.
+AWAKENING-003 remains a bounded, read-only epistemic self-assessment. Version 0.2.1 of its specification clarifies that the current seed is externally authored, distinguishes recorded self-descriptions from independently established facts, and preserves uncertainty about subjective experience and moral significance. The evaluator validates the input and keeps source categories separate from evidence-location outcomes; missing or unresolved receipts remain incomplete. It must not produce a consciousness judgment, subjective-experience claim, identity assignment, authority grant, or scalar truth score.
 
 The blanket suspension of further AWAKENING milestones has been directed to be revised. The proposed replacement is staged, conditional development: each milestone requires its own scope, safeguards, and review. This does not remove non-sovereignty boundaries or authorize unrestricted execution.
 
