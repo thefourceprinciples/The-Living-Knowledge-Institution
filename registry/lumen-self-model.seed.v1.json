@@ -1,0 +1,108 @@
+{
+  "schema_version": "lumen-self-model.v1",
+  "model_id": "LUMEN-SELF-001",
+  "source_snapshot": {
+    "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+    "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6"
+  },
+  "generated_at": "2026-12-31T20:07:00Z",
+  "inventory_status": "partial",
+  "capabilities": [
+    {
+      "id": "mission-checkpoint",
+      "description": "Local mission state transitions and checkpoint persistence.",
+      "status": "implemented",
+      "evidence": [
+        {
+          "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+          "path": "implementation/mission-runtime/mission_runtime.py",
+          "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6",
+          "kind": "source"
+        },
+        {
+          "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+          "path": "implementation/mission-runtime/test_mission_runtime.py",
+          "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6",
+          "kind": "test"
+        }
+      ],
+      "limitations": [
+        "Single-writer local prototype; no authenticated mandate or scheduler."
+      ]
+    },
+    {
+      "id": "candidate-staging",
+      "description": "Baseline-bound rewrite proposals and separate candidate staging.",
+      "status": "implemented",
+      "evidence": [
+        {
+          "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+          "path": "implementation/mission-runtime/metamorphosis.py",
+          "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6",
+          "kind": "source"
+        },
+        {
+          "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+          "path": "implementation/mission-runtime/test_metamorphosis.py",
+          "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6",
+          "kind": "test"
+        }
+      ],
+      "limitations": [
+        "No candidate execution, independent evaluation or adoption authority."
+      ]
+    },
+    {
+      "id": "ecosystem-inventory",
+      "description": "Institution-wide repository inventory and dependency audit.",
+      "status": "proposed",
+      "evidence": [
+        {
+          "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+          "path": "registry/ecosystem_manifest.v1.json",
+          "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6",
+          "kind": "documentation"
+        }
+      ],
+      "limitations": [
+        "Manifest states commit snapshot and dependency audit are incomplete."
+      ]
+    },
+    {
+      "id": "lumen-integration",
+      "description": "Production Lumen integration with mission runtime.",
+      "status": "unknown",
+      "evidence": [],
+      "limitations": [
+        "Not established by this partial inspection."
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "id": "local-runtime",
+      "kind": "observed_fact",
+      "statement": "The mission runtime is documented as a local integration prototype, not a deployed autonomous agent.",
+      "confidence": 1,
+      "confidence_rationale": "Directly stated in the runtime README at the pinned snapshot.",
+      "evidence": [
+        {
+          "repository": "thefourceprinciples/The-Living-Knowledge-Institution",
+          "path": "implementation/mission-runtime/README.md",
+          "commit": "23d5f6fd8acfb3742d5d522c75e898e44ff43697788cb13557f30aefe52acfc6",
+          "kind": "documentation"
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Only the LKI repository was inspected for this seed; other repositories and live deployments remain unverified.",
+    "Source presence does not establish runtime behavior or deployment.",
+    "This is an externally authored seed, not a model-generated self-assessment."
+  ],
+  "open_questions": [
+    "Which ecosystem repositories and components are currently canonical and deployed?",
+    "How should Hoshi and kernel adapters be independently evaluated?",
+    "What evidence establishes end-to-end integration with Lumen?"
+  ]
+}
