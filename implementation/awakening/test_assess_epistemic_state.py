@@ -10,25 +10,27 @@ class EpistemicAssessmentTests(unittest.TestCase):
             "unknown",
         )
 
-    def test_explicit_unknown_claim_is_not_promoted(self):
+    def test_unknown_category_does_not_hide_resolved_evidence_location(self):
         item = {
             "kind": "unknown",
             "evidence": [{"path": "x"}],
         }
         self.assertEqual(
             assess_item(item, [{"status": "resolved"}]),
-            "unknown",
+            "evidence_located",
         )
+        self.assertEqual(item["kind"], "unknown")
 
-    def test_unknown_capability_is_not_promoted(self):
+    def test_unknown_category_does_not_hide_unresolved_reference(self):
         item = {
-            "status": "unknown",
+            "kind": "unknown",
             "evidence": [{"path": "x"}],
         }
         self.assertEqual(
-            assess_item(item, [{"status": "resolved"}]),
-            "unknown",
+            assess_item(item, [{"status": "unresolved"}]),
+            "evidence_incomplete",
         )
+        self.assertEqual(item["kind"], "unknown")
 
     def test_all_matching_resolved_receipts_mean_only_evidence_located(self):
         item = {
