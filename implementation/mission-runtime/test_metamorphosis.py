@@ -2,7 +2,7 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
-from metamorphosis import propose, verify, write_proposal
+from metamorphosis import propose, verify, write_proposal, materialize
 
 
 class MetamorphosisTests(unittest.TestCase):
@@ -21,6 +21,19 @@ class MetamorphosisTests(unittest.TestCase):
             target.write_text("changed", encoding="utf-8")
             with self.assertRaises(ValueError):
                 verify(root, artifact)
+
+    def test_stage_never_overwrites_baseline(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            target = root / "mission_runtime.py"
+            target.write_text("old", encoding="utf-8")
+            artifact = propose(root, target.name, "new", "experiment")
+            workspace = root / "candidate"
+            staged = materialize(root, artifact, workspace)
+            self.assertEqual(staged.read_text(encoding="utf-8"), "new")
+            self.assertEqual(target.read_text(encoding="utf-8"), "old")
+            with self.assertRaises(FileExistsError):
+                materialize(root, artifact, workspace)
 
     def test_rejects_scope_and_tampering(self):
         with tempfile.TemporaryDirectory() as d:
