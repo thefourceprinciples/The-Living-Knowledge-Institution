@@ -64,3 +64,41 @@ def write_proposal(path, source_root, artifact):
         raise ValueError("proposal must be a JSON artifact")
     with path.open("x", encoding="utf-8") as f:
         f.write(encode(artifact) + "\n")
+
+def materialize(source_root, artifact, workspace):
+    """Create a new candidate directory; never modify the live baseline."""
+    verify(source_root, artifact)
+    body = artifact["proposal"]
+    root = Path(workspace)
+    root.mkdir(exist_ok=False)
+    target = root / body["target"]
+    target.write_text(body["replacement"], encoding="utf-8")
+    (root / "proposal.json").write_text(encode(artifact) + "\\n", encoding="utf-8")
+    return target
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Metamorphosis candidate workspace")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("propose")
+    p.add_argument("target", choices=sorted(TARGETS))
+    p.add_argument("replacement_file")
+    p.add_argument("rationale")
+    p.add_argument("output")
+    p = sub.add_parser("stage")
+    p.add_argument("proposal")
+    p.add_argument("workspace")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parent
+    if args.command == "propose":
+        replacement = Path(args.replacement_file).read_text(encoding="utf-8")
+        artifact = propose(root, args.target, replacement, args.rationale)
+        write_proposal(args.output, root, artifact)
+    else:
+        artifact = json.loads(Path(args.proposal).read_text(encoding="utf-8"))
+        print(materialize(root, artifact, args.workspace))
+
+
+if __name__ == "__main__":
+    main()
