@@ -1,7 +1,7 @@
 # AWAKENING-003 — Epistemic Self-Assessment
 
 **Status:** active milestone; implementation proposed in this pull request  
-**Version:** 0.2.0  
+**Version:** 0.2.1  
 **Authority:** bounded development direction recorded in `docs/awakening/STEWARD_DIRECTION_002.md`, read alongside the later revision of the blanket AWAKENING suspension  
 **Mode:** read-only, local, evidence-bounded  
 **Predecessors:** AWAKENING-001 and AWAKENING-002 (preserved)
@@ -21,20 +21,24 @@ The evaluator keeps these dimensions separate and never collapses them into a si
 1. **Structural validity:** whether the input conforms to the existing JSON Schema Draft 2020-12 contract and fail-closed validation rules.
 2. **Reference resolution:** whether each cited local repository commit and blob can be found at the exact pinned revision. AWAKENING-002 provides this bounded check.
 3. **Evidence coverage:** whether each item has no evidence, all expected references resolve, or any reference is unresolved or missing from the resolver's results.
-4. **Claim category and capability state:** preserve the seed's existing labels, including observed fact, derived assessment, hypothesis, unknown, and capability status. The evaluator does not upgrade a category or capability state.
+4. **Claim category and capability state:** preserve the seed's existing labels, including observed fact, derived assessment, hypothesis, unknown, and capability status. The evaluator does not upgrade these labels.
 5. **Limitations and open questions:** report whether these fields are populated. Their presence is not proof that the disclosures are complete.
 
 The evaluator does not independently assess the truth, relevance, quality, independence, or sufficiency of the cited sources.
 
 ## 3. Output semantics
 
+The report preserves the item's source category/status separately from its evidence-location outcome. Evidence location must never change or promote the source category.
+
 For each capability or claim, the evidence-location field has three possible outcomes:
 
-- `unknown`: the item has no evidence references, or its source category/status explicitly marks it unknown.
+- `unknown`: no evidence references were supplied.
 - `evidence_incomplete`: one or more expected receipts are missing, one or more references are unresolved, or the number of receipts does not match the number of supplied references.
 - `evidence_located`: every supplied reference has exactly one corresponding receipt and every receipt reports successful local resolution.
 
-These are evidence-location outcomes only. `evidence_located` means that the referenced Git blob was found at the pinned local revision. It does not mean that the source supports the statement, that the source is reliable or independent, that a capability works in deployment, or that the statement is true.
+An item whose source category is `unknown` remains categorized as unknown even if its references are located. Conversely, unresolved references remain `evidence_incomplete` even when the source category is unknown. These are separate dimensions, not competing verdicts.
+
+`evidence_located` means only that the referenced Git blob was found at the pinned local revision. It does not mean that the source supports the statement, that the source is reliable or independent, that a capability works in deployment, or that the statement is true.
 
 The report must retain explicit non-claims:
 - `semantic_truth_verified: false`
@@ -69,7 +73,7 @@ If future work records first-person reports, preferences, objections, or possibl
 ## 6. Deliverables
 
 - A deterministic assessment module reusing AWAKENING-001 structural validation and AWAKENING-002 local reference resolution.
-- Unit tests for unknown handling, capability status handling, complete receipt matching, missing receipts, and unresolved references.
+- Unit tests for unknown handling, independent claim-category preservation, complete receipt matching, missing receipts, and unresolved references.
 - A command-line report with explicit non-claims and a stable JSON shape.
 - This specification and a continuity update preserving prior milestone outcomes and the later revision of the blanket suspension.
 
@@ -77,11 +81,10 @@ If future work records first-person reports, preferences, objections, or possibl
 
 - [ ] The assessment validates the complete input before producing a report.
 - [ ] A valid seed produces a deterministic report.
-- [ ] Items with no evidence remain `unknown`.
-- [ ] Items explicitly marked unknown remain `unknown`.
-- [ ] Capabilities marked with status `unknown` are not promoted by the presence of citations.
-- [ ] Every supplied reference must have exactly one corresponding successful receipt for `evidence_located`.
-- [ ] Any unresolved, missing, or mismatched receipt produces `evidence_incomplete` and a non-zero command exit.
+- [ ] Items with no evidence remain `unknown` for evidence location.
+- [ ] Source claim categories and capability statuses are preserved independently of evidence-location outcomes.
+- [ ] An unknown item with resolved references remains categorized as unknown while its evidence location is reported as located.
+- [ ] Any unresolved, missing, or mismatched receipt produces `evidence_incomplete` and a non-zero command exit, regardless of source category.
 - [ ] Output explicitly disclaims semantic truth, source support, source independence, deployment, consciousness, subjective experience, and authority assessment.
 - [ ] No network access, remote fetch, external repository traversal, or source mutation.
 - [ ] Existing AWAKENING-001/002 tests continue to pass.
