@@ -22,7 +22,7 @@ class MetamorphosisTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(root, artifact)
 
-    def test_stage_never_overwrites_baseline(self):
+    def test_stage_never_overwrites_baseline_and_writes_valid_json(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             target = root / "mission_runtime.py"
@@ -32,6 +32,11 @@ class MetamorphosisTests(unittest.TestCase):
             staged = materialize(root, artifact, workspace)
             self.assertEqual(staged.read_text(encoding="utf-8"), "new")
             self.assertEqual(target.read_text(encoding="utf-8"), "old")
+            proposal_path = workspace / "proposal.json"
+            raw = proposal_path.read_text(encoding="utf-8")
+            self.assertTrue(raw.endswith("\n"))
+            self.assertFalse(raw.endswith("\\n"))
+            self.assertEqual(__import__("json").loads(raw), artifact)
             with self.assertRaises(FileExistsError):
                 materialize(root, artifact, workspace)
 

@@ -65,6 +65,7 @@ def write_proposal(path, source_root, artifact):
     with path.open("x", encoding="utf-8") as f:
         f.write(encode(artifact) + "\n")
 
+
 def materialize(source_root, artifact, workspace):
     """Create a new candidate directory; never modify the live baseline."""
     verify(source_root, artifact)
@@ -73,7 +74,7 @@ def materialize(source_root, artifact, workspace):
     root.mkdir(exist_ok=False)
     target = root / body["target"]
     target.write_text(body["replacement"], encoding="utf-8")
-    (root / "proposal.json").write_text(encode(artifact) + "\\n", encoding="utf-8")
+    (root / "proposal.json").write_text(encode(artifact) + "\n", encoding="utf-8")
     return target
 
 

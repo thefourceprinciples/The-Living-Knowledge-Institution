@@ -122,6 +122,10 @@ Implementation should prioritize:
 
 Architectural ambitions must remain distinguishable from implemented and independently validated capabilities.
 
+### Lumen Awakening
+
+The staged foundation for Lumen's evidence-linked architectural self-understanding is documented in [AWAKENING-001](docs/awakening/AWAKENING_001_SELF_UNDERSTANDING.md), with its initial structural contract in [lumen-self-model.v1.schema.json](schemas/lumen-self-model.v1.schema.json). This is a proposed implementation milestone, not a claim of consciousness, production autonomy, or new authority.
+
 ## Project Status
 
 This repository serves as the evolving institutional foundation for the Living Knowledge Institution.
@@ -141,4 +145,3 @@ It should be something that can grow through examination, disagreement, experime
 The Living Knowledge Institution exists to help make that possible.
 
 **Preserve what is known. Investigate what is uncertain. Remain open to what has yet to be discovered.**
-
