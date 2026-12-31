@@ -5,7 +5,7 @@
 **Status:** Proposed for steward review  
 **Authority:** Advisory architecture; no Charter amendment or ownership transfer  
 **Implementation status:** Not implemented by this document  
-**Scope:** LKI, Lumen, Hoshi Engine, fource-md-kernel, SSI-related work, CUCFS, and research repositories
+**Scope:** LKI, Lumen, Hoshi Engine, fource-md-kernel, optional FOURCE-Link communication, SSI-related work, CUCFS, and research repositories
 
 ## 1. Purpose
 
@@ -39,6 +39,7 @@ The Charter and duly adopted governance instruments remain superior to technical
 | fource-md-kernel | Deterministic validation of its owned mandate, dossier, claim-ledger and kernel-delta contracts; reproducible bounded checks | A universal arbiter of truth or institutional authority |
 | SSI-related components | Optional claim relationships, state lifecycle, dependency tracking and voluntary identity exchange where implemented and reviewed | A mandatory boot dependency or source of transitive trust |
 | CUCFS | Experimental storage, retrieval, integrity and archival research | A required production archive until recovery and interoperability are demonstrated |
+| FOURCE-Link | Optional node-to-node communication, transport coordination, and interoperability | A central authority, archive, identity provider, or mandatory dependency |
 | Research repositories | Independent domain-specific experimentation, methods, observations and derived artifacts | Mandatory runtime dependencies merely because they are part of the ecosystem |
 
 These are target boundaries. Existing ownership registers and applicable governance processes determine adoption. The existing kernel ownership register explicitly distinguishes proposed, adopted, implemented, verified and superseded states; preserve those distinctions.
@@ -55,6 +56,7 @@ Prefer and reconcile existing artifacts; do not create competing contract famili
 | Ownership and dependencies | `docs/CANONICAL_OWNERSHIP_AND_DEPENDENCY_MAPPING.md` and kernel governance registers | Proposed assignments remain proposed until adopted |
 | Research mandate/dossier/claim/delta contracts | Kernel `schemas/` and `governance/CANONICAL_CONTRACT_DEPENDENCIES.md` | Kernel contract ownership and producer/consumer conformance are not equivalent to LKI envelope ownership |
 | Conformance levels | Kernel `governance/CROSS_REPOSITORY_CONFORMANCE.md` and `conformance/README.md` | C0-C4 are evidence levels; none is release authorization |
+| Communication and interoperability | LKI `docs/architecture/FOURCE_LINK_ARCHITECTURE_V0_1.md` | Proposed FOURCE-Link architecture; optional, not a protocol specification or deployed service |
 | Lumen interface and continuity | `docs/STEWARD_INTERFACE_AND_CONTINUITY.md` | Adopted target interface model; implementation is staged |
 | Lumen operational procedures | `docs/OPERATING_PROCEDURES_REGISTER.md` | Procedure status reflects evidence; OPS-010 remains planned |
 | Hoshi provenance and review | Hoshi `docs/MEMORY_PROVENANCE_AND_REVIEW.md` | Database lifecycle invariants do not authenticate the caller or establish reviewer authority |
@@ -227,6 +229,22 @@ Integrate by portable records and explicit adapters. Prioritize a single bounded
 
 **Acceptance:** Each integrated spoke has a pinned producer/consumer test, portable output, provenance and documented failure behavior. Non-integrated research remains independently usable.
 
+### Phase 7 — Optional FOURCE-Link communication
+
+**Repository:** LKI architecture first; a separate FOURCE-Link implementation only after its protocol and ownership boundaries are reviewed.
+
+FOURCE-Link is an optional communication capability, not a prerequisite for the first functioning LKI or for Investigation Exchange 001. Follow its staged architecture in `docs/architecture/FOURCE_LINK_ARCHITECTURE_V0_1.md`:
+
+1. Reconcile institutional record, revision, artifact, and storage-instance references with the adopted LKI identity contract.
+2. Define the node/session identity model, authorization boundary, threat model, minimal interchange envelope, transfer manifest, and replay/idempotency rules.
+3. Implement and validate FL-001 as an independent two-node exchange over one ordinary software transport, with explicit transmitted, received, verified, and receiver-accepted states.
+4. Add failover and multipath only after FL-001, recovery, conflict handling, and receiver-controlled admission pass their acceptance tests.
+5. Keep adaptive allocation and coherence-derived optimization experimental and compare them against conventional single-path and failover baselines.
+
+No automatic archive merge, multi-store synchronization, or receiver-side admission is implied by transport success. FOURCE-Link must remain replaceable and must not grant authority, adjudicate claims, or change record lifecycle.
+
+**Acceptance:** FL-001 passes at pinned revisions with independent node admission, integrity verification, interruption/resume, idempotency, conflict preservation, and auditable failure behavior. Multipath is a later optional capability and must demonstrate measurable benefit.
+
 ## 9. First integrated milestone: Investigation Exchange 001
 
 The first milestone is a single end-to-end investigation, not a broad platform rewrite.
@@ -257,12 +275,13 @@ The first milestone is a single end-to-end investigation, not a broad platform r
 
 1. Confirm current governance authority and the adoption status of each relevant Charter instrument from primary records.
 2. Confirm exact SSI-related repository and current implementation; repository search did not establish a standalone repository named `ssi`.
-3. Reconcile LKI envelope and artifact interchange field semantics, especially revision identity and digest scope.
+3. Resolve the mutually exclusive artifact identity patterns in PR #32: Pattern A assigns a distinct `artifact_id` to each immutable artifact version; Pattern B uses an artifact lineage ID plus an identity-bearing `artifact_version`. PR #27 currently illustrates Pattern B. Neither is ratified; do not publish a schema or adapter that silently mixes them. If Pattern A is adopted, amend PR #27's example and contract language so `artifact_version` is not identity-bearing. Also define `record_revision_id` and exact digest scopes.
 4. Pin the current producer/consumer copies of kernel schemas and verify actual Hoshi/Lumen exchange behavior.
 5. Resolve darkness threshold semantics from source definitions and tests.
 6. Compare Euclidean and multiplicative coherence metrics without assuming equivalence.
 7. Inventory durable stores and complete a clean restore drill.
 8. Establish whether any proposed council, role, or ownership assignment has actually been adopted.
+9. Reconcile FOURCE-Link's node/session identity and transport receipt states with the adopted institutional identity, artifact, and lifecycle contracts before freezing its wire envelope.
 
 Reopen only the item affected by new evidence. Do not use this register as a reason to restart the full ecosystem audit.
 

@@ -1030,6 +1030,6 @@ Initial validation is FL-001, Independent Two-Node Exchange, followed by failove
 
 ### 6.4 Review dependencies and non-actions
 
-The design must reconcile with the open proposals in PR #31 (CUCFS lifecycle), PR #32 (LKI identity/lifecycle), and PR #33 (architecture simplification). Those proposals remain unratified unless separately adopted.
+The design must reconcile with the proposal documents merged through PR #31 (CUCFS storage-record lifecycle), PR #32 (LKI identity/lifecycle), and PR #33 (architecture simplification). Their merge into `main` does not itself ratify their recommendations or implement their target behavior. The identity choices and lifecycle boundaries remain subject to explicit review and adoption before a FOURCE-Link wire schema or adapter is frozen.
 
 This entry records a proposed architecture addition. It does not represent deployed capability, protocol ratification, schema migration, repository consolidation, or authorization to change governance. The master dossier remains an audit index; the dedicated architecture document is the proposal source.

@@ -320,9 +320,9 @@ A future FOURCE-Link interchange contract should support:
 
 ### 9.1 Reuse of LKI identity decisions
 
-FOURCE-Link must reconcile with adopted outcomes of the LKI identity and lifecycle review, including PR #32, and the CUCFS lifecycle proposal, including PR #31.
+The proposals in PR #31 (CUCFS storage-record lifecycle), PR #32 (LKI identity and lifecycle reconciliation), and PR #33 (architecture simplification audit) have now been merged into `main`. Their merge status records that the proposal documents are part of the repository; it does not by itself ratify their recommendations or implement their target behavior.
 
-Until those proposals are reviewed and adopted:
+FOURCE-Link must reconcile with the reviewed and explicitly adopted outcomes of those documents before freezing an interchange contract. Until then:
 - Do not freeze a competing identity schema.
 - Do not assume every text record needs a separate artifact identity.
 - Do not use a storage locator as a stable record identity.
@@ -331,7 +331,7 @@ Until those proposals are reviewed and adopted:
 - Do not upgrade legacy relationships into reviewed evidence relations.
 - Preserve unknown and legacy semantics explicitly.
 
-The interchange contract should be minimal and extensible. It should only require fields needed for safe exchange and unambiguous interpretation.
+The interchange contract should be minimal and extensible. It should only require fields needed for safe exchange and unambiguous interpretation. In particular, keep `record_id`, `record_revision_id`, `artifact_id`, provider-scoped `storage_instance_ref`, mutable storage locator, transfer ID, and digest scope distinct. Do not choose between PR #32's Pattern A and Pattern B artifact identity models by implication; record the steward decision and update the PR #27 contract and examples consistently before publishing a wire schema.
 
 ### 9.2 Transport receipt versus institutional acceptance
 
