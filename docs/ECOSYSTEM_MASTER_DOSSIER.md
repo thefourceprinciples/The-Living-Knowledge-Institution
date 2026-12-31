@@ -994,3 +994,42 @@ These clarifications do not authorize runtime changes, repository merges,
 archival, deletion, or governance ratification. Individual repository
 reviews must establish dependencies, unique capabilities, preservation needs,
 and consumer compatibility before any consolidation decision.
+
+
+---
+
+## 6. Proposed LKI communication architecture — FOURCE-Link
+
+**Recorded:** 2026-12-30  
+**Status:** Proposed target architecture; open for review; not ratified or implemented.  
+**Canonical proposal document:** docs/architecture/FOURCE_LINK_ARCHITECTURE_V0_1.md
+
+FOURCE-Link is proposed as an optional LKI communication and interoperability capability for voluntary exchange among independently governed nodes. It is an institutional responsibility, not a mandatory service, separate authority, or required dependency for ordinary LKI operation.
+
+### 6.1 Proposed role
+
+- Provide a modular communication fabric and open, independently implementable interchange specifications.
+- Coordinate available communication paths through a proposed Adaptive Multipath Orchestrator (FAMO).
+- Support failover, simultaneous multipath, adaptive allocation, and resumable transfer in progressively validated stages.
+- Preserve node identity, local governance, archive independence, provenance, and receiver-controlled admission.
+- Keep physical signal assessment, communication continuity, and informational consistency as distinct measurement domains.
+- Begin with existing software networking interfaces; defer custom carrier hardware until demonstrated need.
+
+### 6.2 Architectural boundaries
+
+- Lumen may provide the user-facing exchange and review experience; it does not become the transport authority.
+- Hoshi may provide intake/retrieval adapters; receipt does not imply institutional acceptance.
+- CUCFS remains a separate storage research track and is not a prerequisite for initial exchange.
+- fource-md-kernel may validate adopted contracts but does not own transport sessions.
+- FAMO cannot grant permissions, adjudicate claims, or alter record lifecycle.
+- No automatic archive synchronization or multi-store synchronization is authorized by this proposal.
+
+### 6.3 Validation direction
+
+Initial validation is FL-001, Independent Two-Node Exchange, followed by failover/path-independence testing, simultaneous multipath, adaptive allocation, and independent-node governance tests. Conventional single-path and failover baselines must be retained; multipath must demonstrate measurable benefit rather than be presumed superior.
+
+### 6.4 Review dependencies and non-actions
+
+The design must reconcile with the open proposals in PR #31 (CUCFS lifecycle), PR #32 (LKI identity/lifecycle), and PR #33 (architecture simplification). Those proposals remain unratified unless separately adopted.
+
+This entry records a proposed architecture addition. It does not represent deployed capability, protocol ratification, schema migration, repository consolidation, or authorization to change governance. The master dossier remains an audit index; the dedicated architecture document is the proposal source.
