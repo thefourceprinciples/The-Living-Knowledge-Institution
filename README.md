@@ -73,8 +73,9 @@ The Living Knowledge Institution is envisioned as an interconnected environment 
 | Experimental Laboratory | Develop hypotheses, simulations, experiments, and reproducible results. |
 | Collaborative Intelligence | Support research, synthesis, and voluntary knowledge exchange. |
 | Stewardship Framework | Maintain provenance, accountability, reviewability, and non-sovereignty. |
+| Communication and Interoperability | Enable voluntary, authenticated, resilient exchange among independent nodes without transferring authority. |
 
-These domains represent institutional responsibilities, not necessarily separate applications or repositories.
+These domains represent institutional responsibilities, not necessarily separate applications or repositories. Communication and interoperability are provided by the proposed FOURCE-Link capability, which remains optional and independently implementable. Its target architecture, boundaries, and validation sequence are documented in [FOURCE-Link — LKI Communication and Interoperability Architecture](docs/architecture/FOURCE_LINK_ARCHITECTURE_V0_1.md). The document is a proposal, not an assertion that FOURCE-Link is implemented or ratified.
 
 ## The Hoshi Philosophy
 
