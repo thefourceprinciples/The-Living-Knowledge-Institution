@@ -20,7 +20,7 @@ def mandate(identifier, topic, budget):
         raise ValueError("missing identifier")
     if not isinstance(topic, str) or not topic.strip():
         raise ValueError("missing topic")
-    if type(budget) is not int or not 1 <= budget <= 100:
+    if type(budget) is not int or budget != 1:
         raise ValueError("invalid task budget")
     return {"version": 1, "id": identifier, "topic": topic,
             "capability": CAPABILITY, "budget": budget}
