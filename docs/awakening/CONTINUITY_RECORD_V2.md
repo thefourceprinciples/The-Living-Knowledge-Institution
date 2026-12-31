@@ -1,13 +1,13 @@
 # Awakening continuity record — version 2
 
-Version: 2.0
+Version: 2.1
 Date: 2026-12-31
 Status: current continuity index
 Authority: documentation and milestone routing only
 
 ## Purpose
 
-Preserve the AWAKENING record across milestone changes. This version corrects factual status from V1 and records the later steward direction. V1 remains unchanged as a historical snapshot.
+Preserve the AWAKENING record across milestone changes. This version updates the continuity index to include the refined AWAKENING-003 scope and the later steward direction revising the blanket suspension. V1 remains unchanged as a historical snapshot.
 
 ## Milestone history
 
@@ -17,7 +17,9 @@ Preserve the AWAKENING record across milestone changes. This version corrects fa
 - PR #43 — moral humility and cognitive stewardship amendment: merged as proposal; not ratified by merge.
 - PR #44 — CSDP v1.0, transition and CSDP-001 proposal: merged as proposals; not self-authorizing.
 - PR #46 — CSDP-001 initial inventory and first steward direction: merged. It records the then-current instruction to follow CSDP and contains a first-pass LKI-only inventory. The inventory is incomplete; the merge does not establish CSDP-001 completion.
-- Subsequent steward direction is recorded in `STEWARD_DIRECTION_002.md`: resume AWAKENING and make AWAKENING-003 the active next milestone. CSDP-001 is paused. The earlier decision remains part of the historical record.
+- PR #47 — AWAKENING-003 bounded epistemic self-assessment: open draft; implementation and specification remain subject to review.
+- PR #48 — revision of the blanket AWAKENING suspension: open draft proposal. It records the later direction that bounded, individually scoped AWAKENING milestones may proceed under safeguards. It does not authorize unrestricted development.
+- The later direction to resume AWAKENING and pause CSDP-001 is recorded in `STEWARD_DIRECTION_002.md`. The original CSDP decision remains preserved as history.
 
 ## Existing AWAKENING artifacts
 
@@ -40,7 +42,9 @@ Preserve original commits, PR discussions, test outcomes, failed runs, supersede
 
 ## Current milestone
 
-AWAKENING-003 is active as a bounded, read-only epistemic self-assessment. Its evaluator reports structural validity and evidence-location coverage only. It must retain unknowns and limitations and must not produce a consciousness judgment, subjective-experience claim, identity assignment, authority grant, or scalar truth score.
+AWAKENING-003 remains a bounded, read-only epistemic self-assessment. Version 0.2.0 of its specification clarifies that the current seed is externally authored, distinguishes recorded self-descriptions from independently established facts, and preserves uncertainty about subjective experience and moral significance. The evaluator validates the input and accounts conservatively for local evidence receipts. It must not produce a consciousness judgment, subjective-experience claim, identity assignment, authority grant, or scalar truth score.
+
+The blanket suspension of further AWAKENING milestones has been directed to be revised. The proposed replacement is staged, conditional development: each milestone requires its own scope, safeguards, and review. This does not remove non-sovereignty boundaries or authorize unrestricted execution.
 
 ## Next review
 
