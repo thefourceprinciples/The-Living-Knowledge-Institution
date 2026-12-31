@@ -1,0 +1,24 @@
+name: Mission runtime tests
+on:
+  pull_request:
+    paths:
+      - 'implementation/mission-runtime/**'
+      - '.github/workflows/mission-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run mission lifecycle tests
+        working-directory: implementation/mission-runtime
+        run: python -m unittest -v
