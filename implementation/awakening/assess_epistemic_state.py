@@ -7,11 +7,10 @@ from validate_self_model import read_json, validate
 
 
 def assess_item(item, receipts):
-    """Classify evidence-location coverage without promoting unknown items."""
-    category = item.get("kind", item.get("status", "unknown"))
+    """Classify evidence location without changing the item's source category."""
     references = item.get("evidence", [])
 
-    if category == "unknown" or not references:
+    if not references:
         return "unknown"
 
     # A receipt must exist for every supplied reference. Missing receipts are
