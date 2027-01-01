@@ -895,3 +895,21 @@ Sweep 14 identified Pike County Portsmouth DC LLC as the SB Energy subsidiary th
 ## Integrity position
 
 Keep the DOE data-center lease separate from generation development, generation operation, and generation ownership. Do not use the identified lessee as a proxy for the generation award recipient or plant owner. The $33.3B headline is not proof of an award to a named entity or full disbursement.
+
+
+---
+
+# LKI Research Record — Chronovisor Investigation 003, PORTS-Pike Sweep 15
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_15.md
+
+## Finding
+
+Sweep 15 established an important qualification to the DOE land lease: GAO-27-108063 describes the 189-acre Portsmouth lease as intended for both a data center and a natural-gas plant, while DOE's NEPA record and SB Energy's SEC filing describe an AI/cloud campus and one data-center building on DOE land. The exact generation footprint and permitted uses require the executed lease and parcel schedules. DOE proposed the lease in November 2025 under CERCLA §120(h), the Hall Amendment, and 10 CFR Part 770; SB Energy reports execution February 26, 2026, while GAO says March 2026. DOE retains underlying land ownership under the lease structure; title to plant improvements and generation assets is separate.
+
+DOE's public fact sheet attributes cleanup/remediation, $4.2B transmission, and $40M community-benefit commitments to SB Energy. Their enforceable terms have not been recovered. DOE EMCBC is the FOIA processing channel for post-July 1, 1993 Portsmouth/Paducah Project Office records. No request was submitted in this sweep. The Commerce award, federal generation agreement, JI3 onward investment, generation title, and project-level cash waterfall remain unresolved.
+
+## Integrity position
+
+Do not describe the 189-acre lease as exclusively a data-center lease; do not infer that all 9.2 GW is sited there; and do not confuse DOE ownership of the land with ownership of the generation assets. The GAO/DOE/SEC descriptions must remain distinct until the executed lease and schedules are recovered.
