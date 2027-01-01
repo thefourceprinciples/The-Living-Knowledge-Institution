@@ -126,6 +126,11 @@ Architectural ambitions must remain distinguishable from implemented and indepen
 
 The staged foundation for Lumen's evidence-linked architectural self-understanding is documented in [AWAKENING-001](docs/awakening/AWAKENING_001_SELF_UNDERSTANDING.md), with its initial structural contract in [lumen-self-model.v1.schema.json](schemas/lumen-self-model.v1.schema.json). This is a proposed implementation milestone, not a claim of consciousness, production autonomy, or new authority.
 
+
+### Comparative Infrastructure Research
+
+The LKI's provisional research record for the **Anticipatory Infrastructure Cycle** is maintained in [docs/research/ANTICIPATORY_INFRASTRUCTURE_CYCLE_V1.md](docs/research/ANTICIPATORY_INFRASTRUCTURE_CYCLE_V1.md). It links the comparative work conducted through Chronovisor while preserving evidence provenance, competing hypotheses, counterexamples, and unresolved claims. The model is provisional and does not confer epistemic authority on Chronovisor or its operators.
+
 ## Project Status
 
 This repository serves as the evolving institutional foundation for the Living Knowledge Institution.
