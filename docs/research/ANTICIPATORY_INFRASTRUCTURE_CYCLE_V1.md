@@ -225,3 +225,50 @@ H-A remains supported by the existence of a substantial tenant commitment and fo
 - SB Energy Form S-1/A Amendment No. 3 (19 November 2026): https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
 
 **Integrity note:** Keep IT load, electrical load, gross generator output, maximum output, CIRs, and capacity-market commitments distinct. A behind-the-meter permit for one plant does not describe the entire system. Public commitments are not substitutes for executed operating contracts. This record is provisional as of January 1, 2027.
+
+
+## Investigation 003 — Sweep 05: Who Owns, Operates, Dispatches, and Gets Paid? (1 January 2027)
+
+The companion evidence record is [Chronovisor Investigation 003 — PORTS-Pike Sweep 05](CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_05.md).
+
+### Principal findings
+
+- The executed August 17, 2026 Building 10 lease filed as SB Energy S-1/A Exhibit 10.48 identifies PORTS Building 10, LLC as landlord and VELA I Holdings, LLC as tenant. OpenAI Global, LLC states it has a controlling ownership interest in VELA and directly guarantees VELA's lease obligations. NVIDIA is a separate residual-value guarantor.
+- The lease gives the landlord and its affiliates primary responsibility and authority to procure electricity and capacity through an Ohio-authorized CRES provider, a defined Power Affiliate, and power-purchase/capacity agreements with on-site and off-site generation.
+- The tenant has consent rights over power agreements and counterparty changes, but the lease expressly prevents those rights from giving the tenant control over gas-generator operational decisions or sales of energy, capacity, and ancillary services. It also prevents tenant control over transmission/distribution/interconnection infrastructure.
+- After applicable readiness conditions, the tenant bears defined third-party electricity/capacity procurement costs on a documented, no-markup pass-through basis. The lease generally excludes capital, development, generation/transmission infrastructure, and interconnection construction costs, except for specified cost allocations or costs expressly accepted under separate agreements.
+- The lease grants the tenant consultation and participation rights concerning material power, generation, transmission, and regulatory matters, but says the landlord remains solely responsible for execution and administration of its material matters. It expressly disclaims a partnership, joint venture, fiduciary, agency, or co-development relationship.
+- The lease distinguishes service interruption events from insufficient capacity conditions. Certain grid/RTO/government and gas plant outages are excluded from the narrow interruption definition, while the separate insufficient-capacity clause includes outages, derates, fuel-supply failure, and generation unavailability and provides rent abatement subject to redacted terms.
+- NVIDIA is compute provider, investor, residual-value guarantor, and has narrow lease rights to preserve its guaranty. Its $105B aggregate remedy cap applies to the initial 4.25 GW-IT, with an option at its sole discretion for approximately 3.78 GW-IT more. It is not a general project-cost guarantee or proof of generator control.
+- SB Energy says the 9.2 GW generation facilities are expected to be operated by a SoftBank affiliate outside SB Energy on behalf of a Commerce/JBIC-linked investment vehicle. It acknowledges a binding agreement between that SoftBank affiliate and a governmental entity, but does not identify or reproduce it in the prospectus section reviewed.
+- The dated corporate-perimeter discrepancy remains: earlier Exhibit 21.1 lists Portsmouth Gas DevCo and Portsmouth Gas Holdco among SB Energy subsidiaries, while the later S-1/A narrative says the expected generation operator is a SoftBank affiliate not a subsidiary of SB Energy. The newer exhibit reference appears to incorporate the earlier subsidiary schedule; this requires current corporate documents to resolve.
+- JBIC's Data Book says it holds all voting rights in JI3 and considers it a subsidiary; JBIC's October 9 release discloses a maximum loan of about $1.976B and $5.917B total co-financing with private institutions, insured by NEXI. The release describes a natural-gas generation project under the initiative but does not identify PORTS-Pike or prove project-level disbursement. Do not equate JI3 with the Commerce/JBIC joint investment vehicle without the executed documents.
+
+### Updated interpretation
+
+We can now distinguish campus-side power procurement from gas-plant ownership and dispatch. The lease gives the SB Energy landlord side primary authority to arrange campus electricity and capacity. OpenAI, through VELA, has consent and information rights but not contractual control of gas-generator operation or market sales under the disclosed lease. NVIDIA has specific contingent credit and guaranty-protection rights, not general project control. The generation asset owner, operator legal entity, dispatch agent, market seller, and project-level capital waterfall remain unidentified.
+
+H-A is strengthened by the executed phased lease, OpenAI parent guaranty, and NVIDIA credit support, but rent commencement remains readiness-conditioned and no PORTS lease income had been recognized as of September 30, 2026. H-B remains plausible as an infrastructure/market-shaping hypothesis, not established as fabricated demand or engineered dependency.
+
+### Follow-up priorities
+
+1. Obtain the executed binding agreement between the SoftBank generation affiliate and government entity.
+2. Identify the Commerce/JBIC-linked investment vehicle, its ownership/governance, and the plant asset owner.
+3. Reconcile Portsmouth Gas DevCo/Holdco's corporate status with current ownership and subsidiary filings.
+4. Obtain the Generation Agreements, CRES Agreement, power purchase/capacity procurement agreements, and Services Agreement.
+5. Identify PJM market seller, scheduling coordinator, generator operator, and dispatch authority.
+6. Map the JI3 loan and NEXI insurance to specific project SPVs, disbursements, guarantees, and recourse.
+7. Track final SAA cost allocation and the precise division between tenant utility pass-throughs, landlord capital obligations, generation-investor obligations, and regulated utility costs.
+
+### Primary sources
+
+- SB Energy S-1/A Amendment No. 3 (19 November 2026): https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+- SB Energy Exhibit 10.48, Building 10 Lease (17 August 2026): https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/exhibit1048-sx1a3.htm
+- SB Energy earlier Exhibit 21.1 subsidiary list: https://www.sec.gov/Archives/edgar/data/2133037/000162828026062846/exhibit211-sx1a2.htm
+- NVIDIA Form 8-K (17 August 2026): https://www.sec.gov/Archives/edgar/data/1045810/000104581026000069/sbeoainvidia-portsrelease.htm
+- JBIC Data Book 2026: https://www.jbic.go.jp/en/information/image/JBIC-DB26EN_ALL_web_A4.pdf
+- JBIC JI3 financing amendment (9 October 2026): https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
+- PJM FERC Docket ER27-126-000 Study Agreement (13 October 2026): https://www.pjm.com/pjmfiles/directory/etariff/FercDockets/9925/20261013-er27-126-000.pdf
+- OPSB PORTS-Pike project page: https://opsb.ohio.gov/about-us/resources/ports-pike
+
+**Integrity note:** The filed lease is executed but extensively redacted. Procurement authority is not generator dispatch authority. The JI3 financing is not yet project-mapped. The subsidiary-list discrepancy is unresolved. This record is provisional as of January 1, 2027.
