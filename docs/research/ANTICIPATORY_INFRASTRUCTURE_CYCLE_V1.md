@@ -109,3 +109,19 @@ The strongest unresolved issues are: (1) final grid cost allocation and the $4.2
 - Ohio EPA Section 401 Water Quality Certification application, Portsmouth Energy Project, Application ID 556681545 (28 May 2026): https://woub.org/wp-content/uploads/2026/06/SB-Energy-application.pdf
 
 This is an initial deep dive, not a completed environmental, legal, or financial audit. All amounts and project characteristics are dated and should be refreshed against subsequent filings.
+
+
+## National Forecast Uncertainty and Ohio Queue Filtering
+
+Lawrence Berkeley National Laboratory's June 2026 *United States Data Center Energy Usage Report: 2025 Update* estimates a 2030 reference case of 649 TWh (11.8% of U.S. electricity use), with a broad compounded uncertainty range of 521–843 TWh (about 9.5–15.3%). EPRI's February 2026 report estimates 9–17% by 2030 and explicitly notes that announced projects may be speculative. These are scenario-based forecasts, not guaranteed outcomes.
+
+AEP Ohio's February 13, 2026 report provides a concrete example of forecast attrition: more than 30,000 MW of initial expressed interest became 13,022.7 MW of paid engineering-study requests, then 5,642 MW of new binding contracts after financial and legal commitments under the tariff. Another 12,219 MW had been contracted before the tariff. The resulting 17,861 MW of contracted projects were scheduled to come online progressively through 2035, compared with a historical AEP Ohio system peak of about 8,000–10,500 MW. This is AEP's own account and should be checked against the underlying PUCO docket; contracted project load is not current consumption.
+
+This strengthens an essential rule of the Anticipatory Infrastructure Cycle: keep separate the stages of announced demand, interconnection request, paid study, binding contract, financing, construction, ready-for-service, and actual utilization. Forecast attrition is evidence against treating the whole pipeline as inevitable.
+
+Additional sources:
+- LBNL, *United States Data Center Energy Usage Report: 2025 Update* (June 2026): https://eta-publications.lbl.gov/publications/united-states-data-center-energy-2025
+- EPRI, *Powering Intelligence 2026* (25 February 2026): https://www.epri.com/research/products/000000003002034696
+- AEP Ohio, data-center load and tariff update (13 February 2026): https://www.aepohio.com/company/news/view?releaseID=10753
+
+**Updated assessment:** The evidence supports a large, uncertain demand expansion and a regulatory attempt to filter speculative load before building infrastructure. It does not support treating all announced capacity as real, nor does it support a blanket claim that ratepayers necessarily bear the cost. The outcome depends on contract terms, final cost allocation, construction, utilization, and regulatory enforcement.
