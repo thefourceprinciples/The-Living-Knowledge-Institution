@@ -863,3 +863,19 @@ The November 19 SEC filing index contains 27 documents and no updated Exhibit 21
 9. JBIC JI3 financing amendment: https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
 
 **Integrity note:** Do not identify Portsmouth Gas DevCo as the Commerce award recipient, federal agreement signatory, asset owner, or plant operator without the relevant primary instrument. The award recipient and full corporate chain remain open.
+
+
+---
+
+# LKI Research Record — Chronovisor Investigation 003, PORTS-Pike Sweep 13
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_13.md
+
+## Finding
+
+Sweep 13 attempted direct recovery of the Commerce award/commitment instrument; the reported government–SoftBank agreement; current Portsmouth Gas DevCo/Portsmouth Gas Holdco ownership and expected operator chain; Commerce/JBIC vehicle formation and governance; JI3's onward investment documents; and generation title and project-level cash waterfall. None of these core legal instruments was recovered in this pass. The available records still establish only that SB Energy represented in its FAST-41 notice that Commerce awarded funding; SB Energy's SEC filing reports, without naming parties, a binding government–SoftBank affiliate agreement; JBIC financed JI3 for a natural-gas generation investment; Portsmouth Gas DevCo is a disclosed SB Energy affiliate and developer; and the project FAQ says the U.S. Government will own the generation. The latter ownership claim is not title evidence.
+
+## Integrity position
+
+Keep the $33.3B public headline separate from actual award, commitment, disbursement, and project capital. Keep the governmental MOU, Commerce/JBIC vehicle, JI3 financing, federal agreement, PJM Study Agreement, and proposed local agreement as separate legal tracks. The project-level ownership and financial waterfall remain unknown. H-A remains supported as staged commitment under uncertainty; H-B remains plausible but unproven.
