@@ -133,3 +133,47 @@ The Chronovisor review branch also adds **Anticipatory Infrastructure Cycle Lens
 
 - Chronovisor lens stack: https://github.com/thefourceprinciples/Chronovisor/blob/research/anticipatory-infrastructure-cycle-v1/app.js
 - Chronovisor workbench interface: https://github.com/thefourceprinciples/Chronovisor/blob/research/anticipatory-infrastructure-cycle-v1/index.html
+
+
+## Investigation 003 — Sweep 03: Generation ownership and Japan–U.S. finance (1 January 2027)
+
+The companion evidence record is [Chronovisor Investigation 003 — PORTS-Pike Sweep 03](CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_03.md).
+
+### Principal findings
+
+- The September 4, 2025 U.S.–Japan Strategic Investment MOU is an administrative understanding, not a legally binding treaty or project guarantee. It provides for U.S. presidential selection of investments recommended by a Commerce-chaired committee, a U.S. Investment Accelerator, and Japanese discretion to decline individual funding.
+- The MOU describes a 50/50 U.S.–Japan cash-distribution waterfall until the defined Deemed Allocation Amounts have been distributed, then 90% to the U.S. and 10% to Japan. The formula includes financing cost, risk spread, amortization, and carryover; it is not a simple profit split.
+- JBIC disclosed a loan to Japan Invest 3 LLC (JI3), increased to a maximum of approximately $1.976B, with total private co-financing of approximately $5.917B. NEXI insures the private-lender portion. JBIC says it holds all voting rights in JI3 and established it as a sole-equity-holder SPV for U.S. investments under the MOU.
+- The $33.3B announced estimate for 9.2 GW of gas generation is not the same as JI3's $5.917B co-financing facility. The public record reviewed does not establish that the full $33.3B has been funded or disbursed.
+- SB Energy's November 19 S-1/A describes the gas-generation operator as a SoftBank affiliate that is not an SB Energy subsidiary, on behalf of an investment vehicle jointly owned by the U.S. Department of Commerce and a JBIC-established entity. The precise mapping between JI3, that vehicle, and the plant-owning entity remains unresolved.
+- A corporate-record discrepancy requires investigation: SB Energy's September 2026 S-1/A Amendment No. 2 Exhibit 21.1 lists Portsmouth Gas DevCo and Portsmouth Gas Holdco among SB Energy subsidiaries, while its November 19 S-1/A narrative describes the generation operator/developer affiliate as not an SB Energy subsidiary. This may reflect restructuring or a changed reporting perimeter; do not resolve by assumption.
+- OPSB lists a pending project of up to 2 GW (the state hearing notice specifies 1.77 GW) and a second project of up to 5 GW still at pre-application. Together, the stated 1.77 + 5 GW equals 6.77 GW, leaving 2.43 GW of the announced 9.2 GW to be located/reconciled. PJM reporting says some generation may be built about 30 miles away.
+- Ohio EPA identifies Portsmouth Gas DevCo as applicant for the Artemis generation project's Section 401 review and says the application proposes fill impacts to 104 streams and 56 wetlands. Comments are accepted through January 7, 2027. Secondary reporting describes a proposed 33-mile gas pipeline and further stream/wetland impacts; those details require direct verification against the underlying application.
+
+### Provisional interpretation
+
+The project is part of a layered public-private investment architecture connecting strategic investment selection, a JBIC-owned investment entity, private lenders, NEXI insurance, a SoftBank-affiliated developer/operator, and Ohio siting and environmental processes. The evidence supports the existence of actual financing and public governance arrangements, but not a conclusion that the entire project is financed, that all consortium members invested, or that public losses are inevitable.
+
+### Follow-up priorities
+
+1. Obtain the binding agreement described by SB Energy between the SoftBank generation affiliate and a governmental entity.
+2. Reconcile the dated SB Energy subsidiary-list discrepancy.
+3. Identify the U.S. investment SPV, Commerce/JBIC project vehicle, JI3, and plant-owning entity.
+4. Obtain the full capital stack, JI3 financing documents, NEXI insurance terms, and disbursement records.
+5. Reconcile all 9.2 GW of proposed gas capacity to site-specific permit applications.
+6. Obtain final fuel supply, pipeline, power allocation, dispatch, and offtake agreements.
+7. Review the January 6 OPSB hearing record and Ohio EPA comments due January 7, 2027.
+
+### Primary sources
+
+- U.S.–Japan MOU (4 September 2025): https://www.cas.go.jp/jp/seisaku/tariff_measures/houmon/pdf/250905oboegaki.pdf
+- JBIC financing (1 May 2026): https://www.jbic.go.jp/en/information/press/press-2026/press_00014.html
+- JBIC financing amendment (9 October 2026): https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
+- JBIC Data Book 2026: https://www.jbic.go.jp/en/information/image/JBIC-DB26EN_ALL_web_A4.pdf
+- SB Energy S-1/A (19 November 2026): https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+- SB Energy S-1/A Amendment No. 2 Exhibit 21.1: https://www.sec.gov/Archives/edgar/data/2133037/000162828026062846/exhibit211-sx1a2.htm
+- OPSB Case 26-0746-EL-BGN: https://opsb.ohio.gov/cases/26-0746-el-bgn
+- OPSB Case 26-1070-EL-BGN: https://opsb.ohio.gov/cases/26-1070-el-bgn
+- Ohio EPA Artemis Section 401 public record: https://ohioepa.commentinput.com/?id=QaUK73CA4
+
+**Integrity note:** This is a provisional record as of January 1, 2027. The MOU, SEC filings, JBIC disclosures, regulatory status, and secondary permit reporting must be kept distinct. The unresolved ownership boundary and untraced investment vehicle are not grounds for speculation; they are specific document-retrieval tasks.
