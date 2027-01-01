@@ -192,3 +192,14 @@ The most important unresolved issue is now the relationship between **government
 ## Integrity note
 
 As of January 1, 2027, the public record supports that Commerce awarded funding for the gas-generation component and that SB Energy understands a binding government agreement was executed with a SoftBank affiliate. The agreement itself, its signatories, and its terms have not been recovered. The project FAQ states that the U.S. Government will own the generation, but legal title and the relationship to the Commerce/JBIC investment vehicle are unverified. Land title is mixed DOE/private and is distinct from generation-asset title. The generation permits remain in progress. No actual generation cash flow, final offtake, dispatch authority, or complete project cash waterfall has been established.
+
+---
+
+## Sweep 11 evidentiary clarification — Commerce award statement
+
+The FAST-41 Initiation Notice is a sponsor-submitted application. Its statement that the gas-generation component "was awarded funding by the Department of Commerce" is therefore SB Energy's representation in a permitting submission, not the Commerce award instrument or an independent confirmation of the award's recipient, amount, form, or disbursement. The underlying award decision and instrument have not been recovered. The accurate formulation is: **SB Energy represented that the generation component had been awarded Commerce funding; the award instrument and terms remain unverified.**
+
+The same distinction applies to the reported binding government–developer agreement: SB Energy's S-1/A says it understands such an agreement was executed, but does not identify the signatories or reproduce the instrument.
+
+Sweep 11 also establishes that Portsmouth Gas DevCo signed a separate PJM Study Agreement with PJM, AEP Ohio, SE DC DevCo, and PORTS 2 Interconnect. That grid-planning agreement is not the missing Commerce/government funding or ownership agreement. Pike County separately says its proposed agreement with SB Energy remains unsigned; that local agreement is not the reported federal agreement.
+
