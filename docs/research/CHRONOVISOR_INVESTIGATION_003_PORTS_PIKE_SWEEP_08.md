@@ -174,3 +174,9 @@ This demonstrates mutual dependency between generation and data-center deploymen
 **Not established:** the Commerce award's legal terms or recipient; identity and full governance of the joint vehicle; direct legal connection between JI3 and that vehicle; plant title; exact operator; final offtake, dispatch, revenue-sharing, or cash waterfall; full disbursement of headline funding; or final loss allocation.
 
 **Analytical conclusion:** Sweep 08 strengthens the anticipatory-infrastructure model at the level of financing sequence and institutional interdependence. It does not close the legal ownership or risk-allocation chain. The correct next step is document recovery, not stronger speculation.
+
+
+## Clarification added in Sweep 09 — JBIC environmental-review sequence
+
+The environmental disclosure page says an interim environmental review was conducted before the funding decision. The May 29, 2026 examination report clarifies that documents necessary for full environmental reviews were not available when the funding decision had to be made; JBIC made environmental and social confirmations to the extent possible before the decision and conditioned the funding decision on further environmental reviews afterward. Exact turbine locations were not finalized and no environmental permit package had been prepared. Accordingly, the accurate formulation is: **interim review before funding decision; fuller environmental review and site-specific permitting remained for later stages.** This should not be misstated as either "no environmental review before funding" or "full EIA completed before funding."
+
