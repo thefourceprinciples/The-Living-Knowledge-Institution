@@ -756,3 +756,38 @@ JBIC's environmental disclosure page says an interim environmental review was co
 11. U.S.–Japan Strategic Investment MOU: https://www.cas.go.jp/jp/seisaku/tariff_measures/houmon/pdf/250905oboegaki.pdf
 
 **Integrity note:** The Japanese investment SPV ownership and broad cash distribution rule are documented. JI3's exact role in the Commerce/JBIC joint vehicle, the project-level waterfall, plant title, current developer/operator corporate chain, and ultimate risk allocation remain unverified.
+
+---
+
+# Chronovisor Investigation 003 — PORTS-Pike Sweep 10: The Commerce/JBIC Vehicle and the Missing Legal Bridge
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/Chronovisor/blob/research/anticipatory-infrastructure-cycle-v1/investigations/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_10.md
+
+## Finding
+
+SB Energy's November 19, 2026 S-1/A Amendment No. 3 describes the 9.2 GW generation facilities as expected to be operated by a SoftBank affiliate outside SB Energy, on behalf of an investment vehicle jointly owned by the U.S. Department of Commerce and an entity established by JBIC. The filing does not name the vehicle or the JBIC-established participant. It says a binding agreement is understood to exist between the SoftBank affiliate developing the facilities and a governmental entity, but does not reproduce that agreement.
+
+JBIC confirms that JI3 is a JBIC-owned U.S. SPV and that its investment in a U.S. natural-gas generation project is the purpose of the JBIC loan. NEXI identifies the insured project as Ohio. JI3 is therefore a strong candidate for the JBIC-side participant, but no located document proves that JI3 itself is the joint-vehicle member. It may instead invest into a separate member or project entity, or act as a financing conduit alongside the joint vehicle.
+
+The Portsmouth Consortium announcement lists 21 companies that expressed an intention to participate. SB Energy's prospectus says potential Japanese institutional participants and their commitments remained subject to definitive documentation and were uncommitted as of the prospectus date. The consortium list is not a shareholder register or proof of binding project capital.
+
+## Assessment
+
+- **Established:** expected Commerce/JBIC-linked vehicle; JI3's JBIC ownership and Ohio project financing connection; prospective consortium membership only.
+- **Unresolved:** joint vehicle legal name and governing documents; JI3's exact membership/investment relationship; Commerce award instrument; government–developer agreement; project-company ownership, plant title, final cash waterfall, and loss allocation.
+- **H-A:** supported as a staged-commitment pattern under uncertainty.
+- **H-B:** plausible, not established; institutional interdependence does not prove manufactured demand or improper risk transfer.
+
+## Primary sources
+
+1. SB Energy S-1/A Amendment No. 3: https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+2. JBIC FY2026 Data Book: https://www.jbic.go.jp/en/information/image/JBIC-DB26EN_ALL_web_A4.pdf
+3. JBIC JI3 initial financing: https://www.jbic.go.jp/en/information/press/press-2026/press_00014.html
+4. JBIC JI3 loan amendment: https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
+5. NEXI Ohio project insurance: https://www.nexi.go.jp/en/topics/newsrelease/202610061324.html
+6. SoftBank Portsmouth Consortium announcement: https://group.softbank/en/news/press/20260321
+7. U.S.–Japan Strategic Investment MOU: https://www.cas.go.jp/jp/seisaku/tariff_measures/houmon/pdf/250905oboegaki.pdf
+
+**Integrity note:** The likely JI3 connection must remain labeled as inference until a primary legal record names JI3 as the joint-vehicle member or documents its investment into that vehicle.
+
