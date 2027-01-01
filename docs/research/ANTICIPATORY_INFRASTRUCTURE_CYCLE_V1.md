@@ -929,3 +929,23 @@ The CX-270875 and CX-270956 NEPA pages and linked categorical-exclusion forms ar
 ## Integrity position
 
 Federal land is part of the project; GAO associates the 189-acre leased-area purpose with both data-center and gas-generation use, while SB Energy says most campus buildings will be on private property. Do not infer that all 9.2 GW is on 189 acres, that the lessee owns generation assets, or that project-specific cleanup risk has shifted. H-A remains supported as staged commitment; H-B remains unproven.
+
+---
+# LKI Research Record — Chronovisor Investigation 003, PORTS-Pike Sweep 17
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_17.md
+
+## Finding
+
+Sweep 17 establishes that PORTS-Pike is a distributed, multi-site system rather than one contiguous development confined to the DOE site or its 189-acre lease. PJM's Oct. 13, 2026 executed Study Agreement describes 10,370 MW total data-center load and 10,171.54 MW gross new generation, with three distinct customer project areas/nodes—Artemis, Mercury, and Gavin—and three proposed 765 kV lines plus associated facilities. PJM footnote 43 states that some generation resources will be at the Portsmouth Gaseous Diffusion Plant and some at a separate site approximately 30 miles away. The study does not itself grant final approvals, transmission service, interconnection rights, or cost allocation.
+
+WOUB's Dec. 2026 reporting based on Ohio EPA filings and Pike County Auditor records describes three data-center projects totaling approx. 4,469 acres and about 7.5 GW IT capacity, plus a separate 800+ acre generation area; Portsmouth LandCo reportedly purchased just over 1,500 acres and held options on approx. 5,800 more. Purchased acreage, options, permit footprints, and project areas are not interchangeable. SB Energy told WOUB one of 17 planned data-center buildings remains planned for the former DOE site.
+
+Ohio EPA records separately identify Bobo (six data-center buildings; 39.0085, -82.9455; 417 streams/16 wetlands proposed fill impacts), Dutch Run (200 streams/74 wetlands; notice calls it a power-generation project while J News describes Dutch Run data storage), and Artemis Power Generation (Big Run Road; 104 streams/56 wetlands). Preserve the Dutch Run discrepancy. OPSB case 26-0746 describes Energy Center I up to 2 GW / approx. 860 acres; case 26-1070 describes Energy Center II up to 5 GW approx. six miles southeast of Piketon and remains pre-application. PJM separately identifies generation at a site about 30 miles from PORTS; the exact site and parcel are not established.
+
+The county map is illustrative, not cadastral. The FAST-41 dashboard's 1,300-acre/two-building description is an earlier project definition, not necessarily the full later multi-project campus. DOE lease parcel boundaries, the PJM-to-OPSB crosswalk, gas pipeline developer/route, water-service agreements, and private deed/option schedule remain unresolved.
+
+## Integrity position
+
+The project is a distributed network of data-center, generation, pipeline, water, and transmission components. H-A is strengthened as anticipatory commitment; H-B remains plausible but unproven. Do not equate PJM nodes with OPSB cases without a crosswalk or treat proposed permits as final approvals.
