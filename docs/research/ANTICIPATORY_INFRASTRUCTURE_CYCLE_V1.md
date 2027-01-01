@@ -712,3 +712,47 @@ Recover the Commerce award instrument; government–developer agreement; Commerc
 11. Ohio Power Siting Board project overview: https://opsb.ohio.gov/about-us/resources/ports-pike
 
 **Integrity note:** The financing sequence is now better documented, but the legal ownership and risk-allocation chain remains open. Do not infer full funding, federal asset title, direct JI3 ownership of plants, or final project returns from the available sources.
+
+
+---
+
+# Chronovisor Investigation 003 — PORTS-Pike Sweep 09: The Japanese Investment Entities, Government Framework, and Corporate Perimeter
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_09.md
+
+## Finding
+
+JBIC's FY2026 audited financial-statement notes identify Japan Invest 1 LLC, Japan Invest 2 LLC, and Japan Invest 3 LLC as special-purpose vehicles established by JBIC as sole equity holder. JBIC holds all voting rights and regards them as subsidiaries, but excludes them from consolidation because they operate under a distinct U.S.–Japan governmental investment framework and have a different business/risk profile from ordinary JBIC operations.
+
+The notes state that investee cash flows are distributed 50% to the United States and 50% to Japan until principal and interest, including guarantee fees, funded by the Japan Investment Entities are fully recovered. Thereafter, available cash flows are distributed 90% to the United States and 10% to Japan. This is the institutional distribution framework; it is not yet a complete project-level PORTS-Pike cash waterfall.
+
+JBIC documents JI3 financing for a U.S. natural-gas generation project, and NEXI identifies the insured project as Ohio. SB Energy describes the generation facilities as expected to be funded through an investment vehicle jointly owned by the U.S. Department of Commerce and an entity established by JBIC, but does not name that entity. JI3 is a strong candidate for the JBIC-side participant, not a proven identification.
+
+An earlier SB Energy Exhibit 21.1 lists Portsmouth Gas DevCo LLC and Portsmouth Gas Holdco LLC as subsidiaries. The Ohio Power Siting Board identifies Portsmouth Gas DevCo as generation developer/applicant. SB Energy's later S-1/A describes the expected operator as a SoftBank affiliate outside SB Energy. The present ownership and operator chain remain unresolved.
+
+## Environmental review clarification
+
+JBIC's environmental disclosure page says an interim environmental review was conducted before the funding decision. The May 29, 2026 report clarifies that full environmental-review documents were unavailable when the funding decision had to be made; JBIC conducted confirmations to the extent possible before the decision and conditioned funding on further environmental reviews afterward. Turbine locations were not finalized and no environmental permit package had been prepared. The correct description is interim review before funding, with fuller review and permitting deferred—not no review before funding.
+
+## Assessment
+
+- **H-A:** supported as a staged-commitment pattern under uncertainty; the interim environmental review preceded funding, while full site-specific documentation and permits remained outstanding.
+- **H-B:** plausible, not established; generation and campus deployment are mutually dependent, but deliberate demand fabrication is not demonstrated.
+- **Returns and risk:** the institutional 50/50-to-90/10 cash-flow framework is documented; project-level application, prior-ranking costs, collateral, recourse, and loss allocation remain unknown.
+
+## Primary sources
+
+1. JBIC FY2026 Data Book and financial statements: https://www.jbic.go.jp/en/information/image/JBIC-DB26EN_ALL_web_A4.pdf
+2. JBIC audited financial statements filed as SEC exhibit: https://www.sec.gov/Archives/edgar/data/1551322/000119312526329406/d102057dex992.htm
+3. JBIC JI3 initial financing: https://www.jbic.go.jp/en/information/press/press-2026/press_00014.html
+4. JBIC JI3 amended financing: https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
+5. NEXI Ohio project insurance: https://www.nexi.go.jp/en/topics/newsrelease/202610061324.html
+6. SB Energy S-1/A Amendment No. 3: https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+7. SB Energy Exhibit 21.1 subsidiary schedule: https://www.sec.gov/Archives/edgar/data/2133037/000162828026059639/exhibit211-listofsubsidiar.htm
+8. Ohio Power Siting Board PORTS-Pike project overview: https://opsb.ohio.gov/about-us/resources/ports-pike
+9. JBIC interim environmental examination report: https://www.jbic.go.jp/en/business-areas/environment/projects/image/000015925.pdf
+10. JBIC environmental disclosure page: https://www.jbic.go.jp/en/business-areas/environment/projects/page_00676.html
+11. U.S.–Japan Strategic Investment MOU: https://www.cas.go.jp/jp/seisaku/tariff_measures/houmon/pdf/250905oboegaki.pdf
+
+**Integrity note:** The Japanese investment SPV ownership and broad cash distribution rule are documented. JI3's exact role in the Commerce/JBIC joint vehicle, the project-level waterfall, plant title, current developer/operator corporate chain, and ultimate risk allocation remain unverified.
