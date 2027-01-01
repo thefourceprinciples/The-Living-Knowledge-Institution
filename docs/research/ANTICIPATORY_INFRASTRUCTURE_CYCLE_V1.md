@@ -791,3 +791,36 @@ The Portsmouth Consortium announcement lists 21 companies that expressed an inte
 
 **Integrity note:** The likely JI3 connection must remain labeled as inference until a primary legal record names JI3 as the joint-vehicle member or documents its investment into that vehicle.
 
+---
+
+# Chronovisor Investigation 003 — PORTS-Pike Sweep 11: Follow the Signatory
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/Chronovisor/blob/research/anticipatory-infrastructure-cycle-v1/investigations/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_11.md
+
+## Finding
+
+SB Energy's November 19, 2026 S-1/A Amendment No. 3 says it understands that a binding agreement was executed between a SoftBank affiliate developing the generation facilities and a governmental entity. It expressly says neither SB Energy nor its subsidiaries had executed such an agreement. The filing does not name either signatory or reproduce the agreement.
+
+SB Energy's FAST-41 initiation notice states that the gas-generation component "was awarded funding by the Department of Commerce." This is a sponsor-submitted permitting application, not the award instrument or independent confirmation of the recipient, amount, instrument, or disbursement. The accurate finding is that SB Energy represented that Commerce had awarded funding; the underlying award remains unrecovered.
+
+PJM's October 13, 2026 FERC filing identifies Portsmouth Gas DevCo, SE DC DevCo, and PORTS 2 Interconnect as SB Energy affiliates and includes an executed September 25, 2026 PJM Study Agreement signed by Portsmouth Gas DevCo. This is a grid-planning agreement, not the missing government funding/ownership agreement. Pike County separately says its proposed agreement with SB Energy remains unsigned; that local agreement is also distinct.
+
+## Assessment
+
+- **Identified:** Portsmouth Gas DevCo as generation developer/permit applicant and SB Energy affiliate; separate PJM agreement signatories.
+- **Not identified:** the SoftBank affiliate that signed the government agreement; governmental counterparty; Commerce award recipient and instrument; plant title; exact relationship to JI3 and the Commerce/JBIC vehicle.
+- **H-A:** supported as staged commitment under uncertainty.
+- **H-B:** plausible, not established; interdependence does not prove demand fabrication or improper risk transfer.
+
+## Primary sources
+
+1. SB Energy S-1/A Amendment No. 3: https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+2. FAST-41 Initiation Notice submitted by SB Energy: https://www.permits.performance.gov/sites/permits.dot.gov/files/FAST-41%20Initiation%20Notice_Portsmouth%20Data%20Center_0.pdf
+3. PJM FERC filing and executed Study Agreement: https://www.pjm.com/pjmfiles/directory/etariff/FercDockets/9925/20261013-er27-126-000.pdf
+4. PORTS Energy Centers: https://portsenergy.com/
+5. Pike County PORTS-Pike FAQ: https://www.pikecountyohcommissioners.gov/ports
+6. DOE partnership announcement: https://www.energy.gov/articles/energy-department-announces-partnership-ensure-affordable-energy-and-power-americas-ai
+
+**Integrity note:** The FAST-41 statement must remain attributed to SB Energy. Do not describe the award instrument, federal agreement, signatories, or asset title as verified until primary legal documents are recovered.
+
