@@ -969,3 +969,25 @@ The proposed 33-mile, 36-inch gas pipeline is described in reporting and permit-
 
 The record supports anticipatory coordination of load, generation, transmission, and fuel infrastructure. H-A is strengthened; H-B remains plausible but unproven. Ownership, dispatch, final rights, and interface-risk allocation remain unresolved.
 
+
+
+---
+# LKI Research Record — Chronovisor Investigation 003, PORTS-Pike Sweep 19
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_19.md
+
+## Finding
+
+The Baku–Gavin 765-kV line is OPSB-approved (Dec. 17, 2026), approx. 51 miles, estimated at $1.1B. Hanging Rock–Baku (35 miles) and Baku–Adkins (56 miles) remain pre-application. SB Energy's S-1/A Amendment No.3 says AEP affiliates intend approx. $5.1B in regional grid capex, recovered from SB Energy through charges, regulated return, and collateral. These are different scopes.
+
+SB Energy identifies Tennessee Gas, Texas Eastern, and Columbia Gas Transmission within approx. 25 miles, and believes limited new construction would be required. Application-derived reporting describes a 36-inch pipeline connecting three interstate systems, but lengths differ (approx. 28 vs. 33 miles). Developer, route, permit, firm transportation and gas-supply contracts remain unknown.
+
+SB Energy says the 9.2-GW generation fleet is expected to be operated by an unnamed SoftBank affiliate outside SB Energy on behalf of a Commerce/JBIC-linked vehicle. SB Energy expects not to own or operate the plants; power allocation and offtake remained subject to definitive documentation. SB Energy says it understands a binding agreement exists between the SoftBank affiliate and a government entity, but the agreement itself has not been recovered.
+
+The 8.0-GW-IT campus is divided into four phased construction projects and 17 separate 20-year NNN leases. Rent commencement depends on interconnection facilities, generation resources, and building commissioning. Delayed generation or pipeline delivery can delay rent and potentially expose SB Energy to tenant damages.
+
+## Integrity position
+
+One major transmission corridor is approved, but fuel delivery, most generation approvals, plant ownership, and pipeline counterparties remain unresolved. H-A is strengthened; H-B remains plausible but unproven. The $1.1B Baku–Gavin estimate is not the same scope as SB Energy's $5.1B regional grid investment estimate.
+
