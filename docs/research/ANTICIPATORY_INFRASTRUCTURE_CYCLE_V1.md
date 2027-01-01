@@ -662,3 +662,53 @@ The most important unresolved issue is now the relationship between **government
 
 As of January 1, 2027, the public record supports that Commerce awarded funding for the gas-generation component and that SB Energy understands a binding government agreement was executed with a SoftBank affiliate. The agreement itself, its signatories, and its terms have not been recovered. The project FAQ states that the U.S. Government will own the generation, but legal title and the relationship to the Commerce/JBIC investment vehicle are unverified. Land title is mixed DOE/private and is distinct from generation-asset title. The generation permits remain in progress. No actual generation cash flow, final offtake, dispatch authority, or complete project cash waterfall has been established.
 
+
+
+---
+
+# Chronovisor Investigation 003 — PORTS-Pike Sweep 08: The Funding Decision, Legal Structure, and Pre-Permitting Commitments
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_08.md
+
+## Finding
+
+JBIC's May 29, 2026 Interim Environmental Examination Report states that JBIC made its funding decision before the environmental-review documents were available, on the condition that environmental review would follow. It describes up to 9.2 GW of natural-gas generation across approximately 2,000 acres in and around Pike County, Ohio. The report says the exact turbine locations were not finalized and an environmental permit package had not been prepared.
+
+JBIC's October 9, 2026 release says its amended maximum loan to Japan Invest 3 LLC (JI3) increased to approximately $1.976 billion, within approximately $5.917 billion total co-financing with private financial institutions. NEXI separately identifies the project as an Ohio natural-gas power-plant construction and operation project and reports approximately $3.941 billion in insured private-lender loans to JBIC-established Japanese investment entities.
+
+These amounts must remain distinct from the $33.3 billion public headline associated with Japanese funding for the 9.2 GW generation program. The available releases do not prove that the entire headline amount was funded or disbursed.
+
+## Legal ownership and vehicle boundary
+
+SB Energy's November 19, 2026 S-1/A says the generation facilities are expected to be operated by a SoftBank affiliate that is not an SB Energy subsidiary, on behalf of an investment vehicle jointly owned by the U.S. Department of Commerce and an entity established by JBIC. It says SB Energy and its subsidiaries have no agreement with a government entity concerning the generation facilities, but that SB Energy understands a binding agreement exists between the developing SoftBank affiliate and a governmental entity.
+
+The project sponsor's FAQ says the U.S. Government will own the generation. This is a sponsor statement, not verified legal title. The relationship between this ownership claim, the Commerce/JBIC-linked vehicle, JI3, and the plant-owning entity remains unresolved.
+
+An earlier SB Energy subsidiary schedule lists Portsmouth Gas DevCo LLC and Portsmouth Gas Holdco LLC as subsidiaries; the later S-1/A describes the generation affiliate as outside SB Energy. The corporate-perimeter discrepancy is unresolved. The 21-company Portsmouth Consortium announcement records expressions of intent to participate, not proof of binding project investment by all members.
+
+## Analytical assessment
+
+- **H-A (anticipating demand): strengthened.** JBIC's documented funding decision preceded completed site-specific environmental documentation and turbine-location finalization.
+- **H-B (infrastructure helping manufacture or lock in demand): plausible, not established.** Generation and campus deployment are mutually dependent, but deliberate demand fabrication is not proven.
+- **Risk allocation:** unresolved. Public financing institutions and NEXI participate in the financing architecture, but ultimate recourse, collateral priority, default exposure, and loss allocation require underlying contracts.
+
+## Next evidence targets
+
+Recover the Commerce award instrument; government–developer agreement; Commerce/JBIC vehicle governing documents; JI3 subscription and onward-investment documents; plant-title and asset-vesting instruments; exact operator identity; EPC/O&M/management agreements; final power allocation, offtake, dispatch, and cash waterfall; and loan, collateral, guarantee, and insurance terms.
+
+## Primary sources
+
+1. JBIC interim environmental examination report (May 29, 2026): https://www.jbic.go.jp/en/business-areas/environment/projects/image/000015925.pdf
+2. JBIC environmental disclosure page: https://www.jbic.go.jp/en/business-areas/environment/projects/page_00676.html
+3. JBIC JI3 loan amendment (October 9, 2026): https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
+4. JBIC original JI3 loan (May 1, 2026): https://www.jbic.go.jp/en/information/press/press-2026/press_00014.html
+5. NEXI Ohio project insurance (October 9, 2026): https://www.nexi.go.jp/en/topics/newsrelease/202610061324.html
+6. SB Energy S-1/A Amendment No. 3 (November 19, 2026): https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+7. Earlier SB Energy subsidiary schedule: https://www.sec.gov/Archives/edgar/data/2133037/000162828026062846/exhibit211-sx1a2.htm
+8. PORTS-Pike project site: https://portscampus.com/
+9. DOE partnership announcement: https://www.energy.gov/articles/energy-department-announces-partnership-ensure-affordable-energy-and-power-americas-ai
+10. SoftBank Portsmouth Consortium announcement: https://group.softbank/en/news/press/20260321
+11. Ohio Power Siting Board project overview: https://opsb.ohio.gov/about-us/resources/ports-pike
+
+**Integrity note:** The financing sequence is now better documented, but the legal ownership and risk-allocation chain remains open. Do not infer full funding, federal asset title, direct JI3 ownership of plants, or final project returns from the available sources.
