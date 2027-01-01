@@ -879,3 +879,19 @@ Sweep 13 attempted direct recovery of the Commerce award/commitment instrument; 
 ## Integrity position
 
 Keep the $33.3B public headline separate from actual award, commitment, disbursement, and project capital. Keep the governmental MOU, Commerce/JBIC vehicle, JI3 financing, federal agreement, PJM Study Agreement, and proposed local agreement as separate legal tracks. The project-level ownership and financial waterfall remain unknown. H-A remains supported as staged commitment under uncertainty; H-B remains plausible but unproven.
+
+
+---
+
+# LKI Research Record — Chronovisor Investigation 003, PORTS-Pike Sweep 14
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_14.md
+
+## Finding
+
+Sweep 14 identified Pike County Portsmouth DC LLC as the SB Energy subsidiary that entered into a DOE lease on February 26, 2026. DOE's April 29, 2026 NEPA record independently identifies it as lessee of approximately 189 acres for an AI/cloud campus under a phased lease arrangement. The actual lease and its terms were not recovered. This is a data-center land lease, not the Commerce generation award or reported government–SoftBank generation agreement. The legal identity of the Commerce award recipient, federal generation agreement signatories, Commerce/JBIC vehicle, JI3 downstream investee, generation asset owner, and project cash waterfall remain unresolved.
+
+## Integrity position
+
+Keep the DOE data-center lease separate from generation development, generation operation, and generation ownership. Do not use the identified lessee as a proxy for the generation award recipient or plant owner. The $33.3B headline is not proof of an award to a named entity or full disbursement.
