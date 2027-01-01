@@ -125,3 +125,11 @@ Additional sources:
 - AEP Ohio, data-center load and tariff update (13 February 2026): https://www.aepohio.com/company/news/view?releaseID=10753
 
 **Updated assessment:** The evidence supports a large, uncertain demand expansion and a regulatory attempt to filter speculative load before building infrastructure. It does not support treating all announced capacity as real, nor does it support a blanket claim that ratepayers necessarily bear the cost. The outcome depends on contract terms, final cost allocation, construction, utilization, and regulatory enforcement.
+
+
+## Chronovisor Workbench Integration Status
+
+The Chronovisor review branch also adds **Anticipatory Infrastructure Cycle Lens** as a selectable sixteenth analytical lens in the existing workbench. The underlying UCMS remains 25 layers; this is not a twenty-sixth layer. When selected, the sweep prompt instructs the engine to test the seven stages, compare H-A and H-B, distinguish demand/commitment/maturity stages, trace ownership and risk allocation, and preserve counterexamples. This implementation is under review and is not yet merged into the default branch.
+
+- Chronovisor lens stack: https://github.com/thefourceprinciples/Chronovisor/blob/research/anticipatory-infrastructure-cycle-v1/app.js
+- Chronovisor workbench interface: https://github.com/thefourceprinciples/Chronovisor/blob/research/anticipatory-infrastructure-cycle-v1/index.html
