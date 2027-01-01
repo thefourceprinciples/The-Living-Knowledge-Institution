@@ -949,3 +949,23 @@ The county map is illustrative, not cadastral. The FAST-41 dashboard's 1,300-acr
 ## Integrity position
 
 The project is a distributed network of data-center, generation, pipeline, water, and transmission components. H-A is strengthened as anticipatory commitment; H-B remains plausible but unproven. Do not equate PJM nodes with OPSB cases without a crosswalk or treat proposed permits as final approvals.
+
+
+---
+# LKI Research Record — Chronovisor Investigation 003, PORTS-Pike Sweep 18
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_18.md
+
+## Finding
+
+PJM's Schedule B identifies a customer-owned Gavin project area, a new customer-owned 765/345-kV station, and a generation block connected to the proposed Baku–Gavin 765-kV line. AEP's filing identifies the proposed line as approximately 50 miles from Baku in Pike County to Gavin Substation in Gallia County. The existing Gavin station/Cheshire area is therefore the leading geographic interpretation of PJM's separate generation site approximately 30 miles from the Portsmouth site. The exact generation parcel and legal owner remain unknown; do not equate the new generation block with the existing Gavin Power Plant.
+
+PJM schedules 10,171.54 MW gross generation, 9,908.77 MW maximum facility output, and 9,514.02 MW requested CIRs. OPSB's identified Energy Center I and II cases describe up to 2 GW and 5 GW, with Energy Center II still pre-application. These public cases do not yet reconcile every PJM generation block. Capacity definitions and project stages differ; the gap is an unresolved crosswalk, not proof of cancellation or an unpermitted third plant.
+
+The proposed 33-mile, 36-inch gas pipeline is described in reporting and permit-derived materials as separately developed, owned, and operated by an unnamed pipeline developer, connecting to three interstate systems. Its route, owner, permits, easements, firm supply and transportation contracts remain unknown. PJM says SB Energy intends to seek CIRs and offer capacity into the PJM Reliability Pricing Model; this is not proof that rights were granted or capacity cleared.
+
+## Integrity position
+
+The record supports anticipatory coordination of load, generation, transmission, and fuel infrastructure. H-A is strengthened; H-B remains plausible but unproven. Ownership, dispatch, final rights, and interface-risk allocation remain unresolved.
+
