@@ -177,3 +177,51 @@ The project is part of a layered public-private investment architecture connecti
 - Ohio EPA Artemis Section 401 public record: https://ohioepa.commentinput.com/?id=QaUK73CA4
 
 **Integrity note:** This is a provisional record as of January 1, 2027. The MOU, SEC filings, JBIC disclosures, regulatory status, and secondary permit reporting must be kept distinct. The unresolved ownership boundary and untraced investment vehicle are not grounds for speculation; they are specific document-retrieval tasks.
+
+
+## Investigation 003 — Sweep 04: Who Actually Controls the Electricity? (1 January 2027)
+
+The companion evidence record is [Chronovisor Investigation 003 — PORTS-Pike Sweep 04](CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_04.md).
+
+### Principal findings
+
+- The October 13, 2026 PJM filing of the executed September 25 Study Agreement describes an integrated data-center, generation, and transmission project. It identifies an initial 800 MW phase served under Ohio Power Company's Data Center Tariff and a 9,570 MW additional load expansion.
+- The detailed PJM schedules list 10,370 MW total load, with 10,370 MW requested firm Network Integration Transmission Service (100% of listed load); 10,171.5 MW gross generation; 9,908.8 MW maximum facility output; and 9,514.0 MW requested Capacity Interconnection Rights.
+- The PJM schedules divide the system among Artemis, Gavin, and Mercury project areas. PORTS 2 Interconnect is identified as the retail customer for the expansion load and holder of the principal substation/interconnection infrastructure. Portsmouth Gas DevCo is identified as the developer of the proposed gas-fired generation.
+- SB Energy states it intends to obtain CIRs for all generation and seek to offer the associated capacity into PJM's Reliability Pricing Model. This is a stated intention and study request, not proof that rights have been granted, capacity has cleared an auction, or energy has been sold.
+- The OPSB's 1.77 GW PORTS Energy Center siting notice specifically describes behind-the-meter power to a nearby data center. That designation must not be generalized to all generation in the wider Flagship Project.
+- DOE and Ohio's PJM State Agreement Approach request say SB Energy committed to make excess generation and transmission capacity available to the grid. The reviewed sources do not establish a guaranteed export quantity, price, retail bill credit, or enforceable minimum benefit to local households.
+- PJM's capacity market is distinct from its energy markets: capacity payments relate to future availability and reliability obligations, not continuous electricity delivery. The public PJM study agreement does not identify the eventual capacity-market seller or disclose final energy offtake, dispatch, or revenue-sharing agreements.
+- AEP's Data Center Tariff contains collateral, minimum-demand, contract-term, exit-fee, and behind-the-meter technical provisions. These are relevant ratepayer safeguards for the initial 800 MW tariff-served phase, but do not alone establish the full supply arrangements for all future project phases.
+- PJM says the Study Agreement itself does not grant interconnection rights or transmission service, approve transmission projects, or establish final cost allocation. The separate SAA Agreement, PUCO processes, FERC acceptance, Generator Interconnection Agreements, and related approvals remain necessary.
+
+### Updated interpretation
+
+PORTS-Pike is best described as a grid-integrated private industrial campus with associated generation, not as a simple isolated behind-the-meter data center. It seeks firm grid service for the full listed load while also seeking to interconnect large generation resources and potentially offer capacity into PJM. This makes the allocation and control of electricity a central unresolved governance question.
+
+H-A remains supported by the existence of a substantial tenant commitment and formal utility/PJM planning processes. H-B remains plausible because the project may shape future regional load, grid infrastructure, market participation, and institutional dependence. The record does not establish fabricated demand, coordinated wrongdoing, guaranteed ratepayer subsidy, or inevitable consumer harm.
+
+### Follow-up priorities
+
+1. Obtain the binding power agreement between the SoftBank generation affiliate and government-linked investment vehicle referenced by SB Energy.
+2. Obtain final power-allocation, offtake, revenue-sharing, and dispatch agreements.
+3. Establish generator ownership and operating control across all project SPVs.
+4. Track final CIR awards, Generator Interconnection Agreements, capacity-market registration and cleared MW.
+5. Identify the capacity-market seller and the entity with contractual authority to control each generator's output.
+6. Obtain energy-market scheduling, offers, settlement, and export records.
+7. Review final SAA agreement, PUCO orders, FERC acceptance, and the enforceable SB Energy transmission-cost payment mechanism.
+8. Obtain operating protocols for generator outages, gas curtailments, transmission constraints, emergency events, and campus load shedding.
+9. Measure actual exports, capacity delivery, regional price effects, and customer bill outcomes.
+
+### Primary sources
+
+- PJM, FERC Docket ER27-126-000, executed Study Agreement (13 October 2026): https://www.pjm.com/pjmfiles/directory/etariff/FercDockets/9925/20261013-er27-126-000.pdf
+- U.S. Department of Energy, partnership announcement (20 March 2026): https://www.energy.gov/articles/energy-department-announces-partnership-ensure-affordable-energy-and-power-americas-ai
+- OPSB public-hearing notice for PORTS Energy Center (22 October 2026): https://content.govdelivery.com/accounts/OHPUC/bulletins/4301f41
+- AEP Ohio Data Center Tariff: https://www.aepohio.com/company/about/rates/data-center-tariff/
+- PJM Learning Center, Capacity Market (RPM): https://learn.pjm.com/three-priorities/buying-and-selling-energy/capacity-markets
+- PJM Glossary: https://www.pjm.com/Glossary
+- OpenAI PORTS-Pike announcement (17 August 2026): https://openai.com/index/openai-joins-ports-pike-project/
+- SB Energy Form S-1/A Amendment No. 3 (19 November 2026): https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+
+**Integrity note:** Keep IT load, electrical load, gross generator output, maximum output, CIRs, and capacity-market commitments distinct. A behind-the-meter permit for one plant does not describe the entire system. Public commitments are not substitutes for executed operating contracts. This record is provisional as of January 1, 2027.
