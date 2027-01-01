@@ -824,3 +824,42 @@ PJM's October 13, 2026 FERC filing identifies Portsmouth Gas DevCo, SE DC DevCo,
 
 **Integrity note:** The FAST-41 statement must remain attributed to SB Energy. Do not describe the award instrument, federal agreement, signatories, or asset title as verified until primary legal documents are recovered.
 
+
+
+---
+
+# Chronovisor Investigation 003 — PORTS-Pike Sweep 12: The Award Recipient and Corporate Chain
+
+**Date:** January 1, 2027  
+**Dossier:** https://github.com/thefourceprinciples/The-Living-Knowledge-Institution/blob/research/anticipatory-infrastructure-cycle-v1/docs/research/CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_12.md
+
+## Finding
+
+The legal recipient of the Department of Commerce funding reported by SB Energy remains unidentified. SB Energy's FAST-41 initiation notice says the gas-generation component "was awarded funding by the Department of Commerce," but does not name the recipient, award number, amount, legal instrument, or disbursement. The March 19, 2026 U.S.–Japan government announcement lists an estimated $33.3 billion natural-gas generation project, not a $33.3 billion Commerce grant to a named company.
+
+The September 2025 MOU describes a U.S. SPV structure for each investment. SB Energy's November 19, 2026 S-1/A describes a vehicle jointly owned by Commerce and a JBIC-established entity. These sources support an investment-vehicle architecture but do not name the Portsmouth vehicle, Commerce-side entity, JBIC-side member, or legal recipient.
+
+SB Energy's earlier Exhibit 21.1 subsidiary schedule lists Portsmouth Gas DevCo, LLC and PORTSMOUTH GAS HOLDCO, LLC as SB Energy subsidiaries. PJM and Ohio siting records identify Portsmouth Gas DevCo as an SB Energy affiliate and generation developer/permit applicant. The November 19 S-1/A separately says the expected plant operator is a SoftBank affiliate outside SB Energy. Developer and operator must remain distinct; the filing does not name the operator or prove Portsmouth Gas DevCo is that operator.
+
+The November 19 SEC filing index contains 27 documents and no updated Exhibit 21.1. The earlier subsidiary schedule is therefore not a verified ownership chart for November 19. JI3 remains a strong candidate in the JBIC-side financing chain, but its exact legal relationship to the Commerce/JBIC vehicle is not established.
+
+## Assessment
+
+- **Identified:** Portsmouth Gas DevCo as generation developer/permit applicant; earlier SB Energy subsidiary schedule includes Portsmouth Gas DevCo and Portsmouth Gas Holdco; expected operator is a distinct unnamed SoftBank affiliate outside SB Energy.
+- **Not identified:** Commerce award recipient and instrument; federal agreement signatories; Commerce/JBIC vehicle legal name and members; current corporate parent chain; JI3's exact role; plant title; project cash waterfall.
+- **H-A:** supported as staged commitment under uncertainty, without proof that the $33.3B headline was fully funded or disbursed.
+- **H-B:** plausible, not established; interdependence does not prove fabricated demand or improper risk transfer.
+
+## Primary sources
+
+1. SB Energy S-1/A Amendment No. 3: https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm
+2. SEC filing index for Amendment No. 3: https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/0001628280-26-075026-index.html
+3. Earlier SB Energy Exhibit 21.1 subsidiary schedule: https://www.sec.gov/Archives/edgar/data/2133037/000162828026059639/exhibit211-listofsubsidiar.htm
+4. FAST-41 Initiation Notice submitted by SB Energy: https://www.permits.performance.gov/sites/permits.dot.gov/files/FAST-41%20Initiation%20Notice_Portsmouth%20Data%20Center_0.pdf
+5. U.S. Department of Commerce, Joint Announcement on the Japan-U.S. Strategic Investment: https://content.govdelivery.com/accounts/USDOC/bulletins/40f28b5
+6. U.S.–Japan Strategic Investment MOU: https://www.cas.go.jp/jp/seisaku/tariff_measures/houmon/pdf/250905oboegaki.pdf
+7. PJM FERC filing, Docket ER27-126-000: https://www.pjm.com/-/media/DotCom/documents/ferc/filings/2026/20261120-er27-126-000.pdf
+8. Ohio Power Siting Board PORTS Energy Center: https://opsb.ohio.gov/cases/26-0746-el-bgn
+9. JBIC JI3 financing amendment: https://www.jbic.go.jp/en/information/press/press-2026/press_00080.html
+
+**Integrity note:** Do not identify Portsmouth Gas DevCo as the Commerce award recipient, federal agreement signatory, asset owner, or plant operator without the relevant primary instrument. The award recipient and full corporate chain remain open.
