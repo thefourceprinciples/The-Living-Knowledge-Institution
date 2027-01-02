@@ -991,3 +991,7 @@ The 8.0-GW-IT campus is divided into four phased construction projects and 17 se
 
 One major transmission corridor is approved, but fuel delivery, most generation approvals, plant ownership, and pipeline counterparties remain unresolved. H-A is strengthened; H-B remains plausible but unproven. The $1.1B Baku–Gavin estimate is not the same scope as SB Energy's $5.1B regional grid investment estimate.
 
+
+## Sweep 20 — Federal land lease
+
+DOE and SB Energy confirm the 189-acre phased lease to SB Energy subsidiary Pike County Portsmouth DC LLC. DOE announces accelerated cleanup funding and a $40M community benefits commitment. SEC disclosure flags contingent contamination liability; the executed lease and exact terms remain unrecovered. [Dossier](CHRONOVISOR_INVESTIGATION_003_PORTS_PIKE_SWEEP_20.md).
